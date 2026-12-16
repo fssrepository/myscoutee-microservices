@@ -65,7 +65,7 @@ build_frontend_image() {
   chmod 0600 "${state_root}/images.tsv"
   # Reuse the canonical optimized build, stamping and production Dockerfile.
   # This explicit release action is never called by VM/workload startup.
-  (cd "${backend_root}/frontend" && \
+  (cd "$(config frontend-root)" && \
     node_modules/.bin/ng build --configuration production && \
     FRONTEND_BUILD_OUTPUT_DIR=prod node scripts/stamp-prod-build.js)
   package_frontend_image
@@ -73,9 +73,11 @@ build_frontend_image() {
 
 package_frontend_image() {
   # Repackage an already built canonical bundle; no Angular compilation.
-  test -f "${backend_root}/frontend/prod/index.html"
+  local frontend
+  frontend="$(config frontend-root)"
+  test -f "${frontend}/prod/index.html"
   docker build --network=none --pull=false --file "${backend_root}/server/docker/images/nginx/prod/Dockerfile" \
-    --build-context "frontend-prod=${backend_root}/frontend/prod" \
+    --build-context "frontend-prod=${frontend}/prod" \
     --build-context "nginx-config=${backend_root}/config/nginx" \
     --build-arg "NGINX_BASE_IMAGE=${NGINX_BASE_IMAGE:-$(config images.nginxBase)}" \
     --label "com.myscoutee.task=${LAB_ISSUE}" --tag "${frontend_base}" \

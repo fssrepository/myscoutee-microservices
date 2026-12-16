@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Reuse the backend checkout's existing frontend Ajv; no new tool installation.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 const backend = path.resolve(process.env.MYSCOUTEE_BACKEND_SOURCE || process.cwd());
 const root = path.join(backend, 'config/microservices');
 const build = path.join(backend, 'server/build/microservices');
-const require = createRequire(path.join(backend, 'frontend/package.json'));
+const runtime = fileURLToPath(new URL('./runtime_config.py', import.meta.url));
+const frontend = execFileSync('python3', [runtime, 'frontend-root'], { encoding: 'utf8' }).trimEnd();
+const require = createRequire(path.join(frontend, 'package.json'));
 const Ajv2020 = require('ajv/dist/2020');
 const addFormats = require('ajv-formats');
 const schemasOnly = process.argv.includes('--schemas-only');

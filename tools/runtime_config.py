@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 import sys
 
 BACKEND = Path(os.environ.get('MYSCOUTEE_BACKEND_SOURCE', Path.cwd())).resolve()
@@ -18,6 +19,14 @@ SUPPORT = Path(os.environ.get('MYSCOUTEE_MICROSERVICES_SOURCE',
                              Path(__file__).resolve().parents[1])).resolve()
 # Product fixtures remain explicit project inputs to the existing runtime tools.
 sys.path.append(str(BACKEND / 'tests/e2e/microservices'))
+
+
+def frontend_root():
+    if os.environ.get('MYSCOUTEE_FRONTEND_DIR'):
+        return Path(os.environ['MYSCOUTEE_FRONTEND_DIR']).resolve()
+    path = subprocess.check_output(['git', 'config', '--file', BACKEND / '.gitmodules',
+                                    '--get', 'submodule.frontend.path'], text=True).strip()
+    return BACKEND / path
 
 
 def validate(config):
@@ -66,8 +75,10 @@ STATE = Path(os.environ.get('XDG_STATE_HOME', str(BACKEND / '.local/state'))) / 
 
 if __name__ == '__main__':
     if len(sys.argv) != 2:
-        raise SystemExit('Usage: runtime_config.py state|support-root|<dotted runtime key>')
+        raise SystemExit('Usage: runtime_config.py state|support-root|frontend-root|<dotted runtime key>')
     roots = {'state': STATE, 'support-root': SUPPORT}
+    if sys.argv[1] == 'frontend-root':
+        roots['frontend-root'] = frontend_root()
     value = str(roots[sys.argv[1]]) if sys.argv[1] in roots else CONFIG
     if sys.argv[1] not in roots:
         for key in sys.argv[1].split('.'):

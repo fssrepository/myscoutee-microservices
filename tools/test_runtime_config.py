@@ -47,7 +47,7 @@ class RuntimeConfigTest(unittest.TestCase):
         certificate_provider.assert_called_once_with()
 
     def test_runtime_reports_the_product_release_version(self):
-        package = json.loads((runtime.BACKEND / 'frontend/package.json').read_text())
+        package = json.loads((runtime.frontend_root() / 'package.json').read_text())
         self.assertEqual(runtime.CONFIG['environment']['MYSCOUTEE_VERSION'], package['version'])
 
     def test_state_cannot_escape_or_select_an_absolute_host_path(self):
