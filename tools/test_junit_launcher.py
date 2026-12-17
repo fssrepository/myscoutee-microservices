@@ -15,8 +15,8 @@ class JunitLauncherTest(unittest.TestCase):
         for name in ('myscoutee-backend', 'myscoutee-template'):
             with self.subTest(project=name), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory) / 'application with spaces'
-                (root / 'server').mkdir(parents=True)
-                wrapper = root / 'server/gradlew'
+                (root / 'server/app/java').mkdir(parents=True)
+                wrapper = root / 'server/app/java/gradlew'
                 wrapper.write_text('#!/usr/bin/env python3\nimport json,os,sys\n'
                                    'print(json.dumps({"cwd":os.getcwd(),"args":sys.argv[1:]}))\n')
                 wrapper.chmod(0o755)
@@ -29,8 +29,8 @@ class JunitLauncherTest(unittest.TestCase):
                     result = subprocess.run(command, cwd=directory, env=env, text=True,
                                             capture_output=True, check=True)
                     invocation = json.loads(result.stdout)
-                    self.assertEqual(str(root / 'server'), invocation['cwd'])
-                    expected = [':projects:profile:' + task, '-PisolatedJUnit=true',
+                    self.assertEqual(str(root / 'server/app/java'), invocation['cwd'])
+                    expected = [':' + task, '-PisolatedJUnit=true',
                                 '--project-cache-dir', str(root / 'server/build/junit-gradle'),
                                 '--no-daemon', '--parallel']
                     if level:

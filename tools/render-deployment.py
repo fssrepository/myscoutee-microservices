@@ -25,7 +25,7 @@ for name, service in services.items():
     if service['runtimeStage'] != stage:
         raise ValueError(f'{name}: runtimeStage must be {stage} for its domains')
     text = (template.replace('@SERVICE@', name).replace('@RUNTIME_IMAGE@', CONFIG['images']['prefix'] + stage + ':' + CONFIG['images']['buildTag'])
-            .replace('@HEAP_MIB@', str(service['heapMiB'])).replace('@ISSUE@', json.loads((audit.SHELL / 'assemblies.json').read_text())['issue']))
+            .replace('@HEAP_MIB@', str(service['heapMiB'])).replace('@PROJECT_NAME@', json.loads((audit.SHELL / 'assemblies.json').read_text())['projectName']))
     (output / f'{name}.Dockerfile').write_text(text)
     print(f'{name}: {stage}, heap {service["heapMiB"]} MiB / container {service["memoryMiB"]} MiB')
 
@@ -53,7 +53,7 @@ for source in (SUPPORT / 'observability/grafana').rglob('*'):
     target.parent.mkdir(parents=True, exist_ok=True)
     text = source.read_text()
     for key, value in {'DISPLAY_NAME': LAB['displayName'],
-                       'ISSUE': json.loads((audit.SHELL / 'assemblies.json').read_text())['issue'],
+                       'PROJECT_NAME': json.loads((audit.SHELL / 'assemblies.json').read_text())['projectName'],
                        'PROMETHEUS_PORT': str(LAB['prometheusPort'])}.items():
         text = text.replace('@' + key + '@', json.dumps(value)[1:-1])
     target.write_text(text)

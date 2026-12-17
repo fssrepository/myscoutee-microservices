@@ -20,7 +20,11 @@ import tempfile
 from runtime_config import LAB
 
 # Shared host package inventory, deliberately independent of project VM state.
-ROOT = Path('/var/lib/myscoutee-msc121-host')
+ROOT = Path('/var/lib/myscoutee-kvm-host')
+# Keep the original root-owned inventory for hosts installed before 1.5.2.
+_LEGACY_ROOT = Path('/var/lib/myscoutee-msc121-host')
+if not ROOT.exists() and _LEGACY_ROOT.exists():
+    ROOT = _LEGACY_ROOT
 PACKAGES = ['qemu-system-x86', 'qemu-utils', 'libvirt-daemon-system',
             'libvirt-clients', 'genisoimage']
 UNITS = ['libvirtd.service', 'libvirt-guests.service', 'virtlogd.service',
@@ -272,9 +276,12 @@ def purge(state):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['install', 'authorize-start', 'start', 'stop', 'purge', 'status'])
+    parser.add_argument('action', choices=['inventory-path', 'install', 'authorize-start', 'start', 'stop', 'purge', 'status'])
     parser.add_argument('--user', default=os.environ.get('SUDO_USER', ''))
     args = parser.parse_args()
+    if args.action == 'inventory-path':
+        print(ROOT / 'inventory.json')
+        return
     if os.geteuid() != 0 and args.action == 'start':
         start_unprivileged()
         return

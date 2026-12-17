@@ -15,7 +15,7 @@ import zipfile
 from transport_usage import uses_api, usage
 
 from runtime_config import SHELL, BUILD, BACKEND
-JAVA = BACKEND / 'server/projects/profile/src/main/java'
+JAVA = BACKEND / 'server/app/java/src/main/java'
 PREFIX = 'com/raxim/myscoutee/domain/'
 
 
@@ -37,7 +37,7 @@ def configuration():
                 raise ValueError(f'Duplicate domain owner: {domain}')
             owners[domain] = name
     actual = {p.name for p in (JAVA / PREFIX).iterdir() if p.is_dir()}
-    actual.update(json.loads((BACKEND / 'server/gradle/base-domains.json').read_text()))
+    actual.update(json.loads((BACKEND / 'server/app/java/gradle/base-domains.json').read_text()))
     if actual != set(owners):
         raise ValueError(f'Domain coverage differs: missing={actual-set(owners)}, unknown={set(owners)-actual}')
     return services, owners
@@ -60,7 +60,7 @@ def audit_jar(name, assembly, transport_usage):
         assert 'BOOT-INF/classes/com/raxim/myscoutee/Main.class' not in jar.namelist(), name
         assert 'BOOT-INF/classes/application-dev.yaml' not in jar.namelist(), name
         assert 'SPRING_PROFILES_ACTIVE:prod' in jar.read('BOOT-INF/classes/application.yaml').decode(), name
-        assert jar.read('BOOT-INF/classes/application-prod.yaml') == (BACKEND / 'server/projects/profile/src/main/resources/application-prod.yaml').read_bytes(), name
+        assert jar.read('BOOT-INF/classes/application-prod.yaml') == (BACKEND / 'server/app/java/src/main/resources/application-prod.yaml').read_bytes(), name
         properties = jar.read('BOOT-INF/classes/application.properties').decode()
         assert 'management.server.port=8081' in properties, name
         assert f'spring.application.name={name}\n' in properties, name
@@ -203,7 +203,7 @@ def main():
     selected = set(args.services.split(',')) if args.services else set(services)
     if not selected <= set(services):
         parser.error('Unknown assembly selection')
-    report = {'issue': json.loads((SHELL / 'assemblies.json').read_text())['issue'], 'runtimeVerified': False, 'services': {}}
+    report = {'projectName': json.loads((SHELL / 'assemblies.json').read_text())['projectName'], 'runtimeVerified': False, 'services': {}}
     transport_usage = usage(SHELL, BACKEND) if args.artifacts else {}
     for name, assembly in services.items():
         if name not in selected:

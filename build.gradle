@@ -7,8 +7,8 @@ plugins {
 ext.backendRoot = gradle.ext.microservicesBackendRoot
 ext.configRoot = new File(backendRoot, 'config/microservices')
 layout.buildDirectory = new File(backendRoot, 'server/build/microservices')
-ext.backendJava = new File(backendRoot, 'server/projects/profile/src/main/java')
-ext.backendResources = new File(backendRoot, 'server/projects/profile/src/main/resources')
+ext.backendJava = new File(backendRoot, 'server/app/java/src/main/java')
+ext.backendResources = new File(backendRoot, 'server/app/java/src/main/resources')
 // Optional distributed compilation units keep their original Java packages.
 def domainSourceRoot = new File(backendJava, 'com/raxim/myscoutee/domain')
 ext.optionalUnits = domainSourceRoot.listFiles().findAll { it.directory }.collect {
@@ -20,7 +20,7 @@ ext.optionalMainJava = optionalUnits.collect { new File(it, 'src/main/java') }
 ext.optionalTestJava = optionalUnits.collect { new File(it, 'src/test/java') }
 ext.assemblyConfiguration = new JsonSlurper().parse(new File(configRoot, 'assemblies.json'))
 ext.assemblies = assemblyConfiguration.services
-ext.baseDomains = new JsonSlurper().parse(new File(backendRoot, 'server/gradle/base-domains.json'))
+ext.baseDomains = new JsonSlurper().parse(new File(backendRoot, 'server/app/java/gradle/base-domains.json'))
 ext.packageRoot = 'com/raxim/myscoutee/'
 ext.transportUsage = new JsonSlurper().parseText(providers.exec {
     commandLine 'python3', file('tools/transport_usage.py'), configRoot, backendRoot
@@ -29,8 +29,8 @@ ext.transportUsage = new JsonSlurper().parseText(providers.exec {
 subprojects {
     apply plugin: 'java-library'
     apply plugin: 'io.spring.dependency-management'
-    apply from: new File(rootProject.backendRoot, 'server/gradle/dependency-policy.gradle')
-    apply from: new File(rootProject.backendRoot, 'server/gradle/base-dependencies.gradle')
+    apply from: new File(rootProject.backendRoot, 'server/app/java/gradle/dependency-policy.gradle')
+    apply from: new File(rootProject.backendRoot, 'server/app/java/gradle/base-dependencies.gradle')
     group = 'com.raxim.myscoutee.microservices'
     version = rootProject.assemblyConfiguration.version
     layout.buildDirectory = rootProject.layout.buildDirectory.dir(name)

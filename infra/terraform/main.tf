@@ -80,7 +80,6 @@ resource "libvirt_cloudinit_disk" "bootstrap" {
     ssh_pwauth       = false
     disable_root     = true
     package_update   = false
-    packages         = []
     users = [{
       name                = "myscoutee"
       groups              = ["sudo"]

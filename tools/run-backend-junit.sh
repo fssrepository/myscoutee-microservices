@@ -10,8 +10,8 @@ case "${test_level}" in
   *) echo 'Usage: ../myscoutee-microservices/tools/run-backend-junit.sh [local|standard|embedded|integration] [Gradle test options]' >&2; exit 2 ;;
 esac
 
-cd "${repository_root}/server"
-exec ./gradlew ":projects:profile:${junit_task}" \
+cd "${repository_root}/server/app/java"
+exec ./gradlew ":${junit_task}" \
   -PisolatedJUnit=true \
   --project-cache-dir "${repository_root}/server/build/junit-gradle" \
   --no-daemon --parallel \

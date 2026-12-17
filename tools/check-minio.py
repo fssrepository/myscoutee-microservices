@@ -68,8 +68,8 @@ printf '%s\n' "$count"
                 raise RuntimeError('Incomplete seed object verification.')
             print(f'PASS: all {checked} prod seed objects match canonical source, packaged files and stored S3 bytes (SHA-256).', flush=True)
         probe = uuid.uuid4().hex
-        target = 'myscoutee/myscoutee-media/_msc121/probes/' + probe
-        payload = 'msc121-object-store-' + probe + '\n'
+        target = 'myscoutee/myscoutee-media/_kvm/probes/' + probe
+        payload = 'kvm-object-store-' + probe + '\n'
         try:
             execute('mc', 'pipe', target, data=payload)
             if execute('mc', 'cat', target) != payload:

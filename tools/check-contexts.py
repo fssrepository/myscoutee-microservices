@@ -66,7 +66,7 @@ def main():
             item['spec'].get('replicas', 0) or item['status'].get('replicas', 0)) for item in deployments):
         raise RuntimeError('Stop the owned backend replicas before serial context verification.')
     processes = subprocess.check_output(['ps', '-eo', 'args='], text=True)
-    if re.search(r'bootRun|frontend_auto_watch|start_profilemanagement_dev|ng serve|GradleDaemon|GradleWorkerMain', processes):
+    if re.search(r'bootRun|frontend_auto_watch|start_server_dev|ng serve|GradleDaemon|GradleWorkerMain', processes):
         raise RuntimeError('A dev/build owner is running; context verification must be serial.')
     available = int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
                          if line.startswith('MemAvailable:')))
@@ -124,12 +124,12 @@ def main():
                             env[key] = env[key][:-len(source)] + target
             env.update(SERVER_PORT=str(application_ports[name]), MANAGEMENT_SERVER_PORT=str(management_ports[name]),
                        SERVER_ADDRESS='127.0.0.1', MANAGEMENT_SERVER_ADDRESS='127.0.0.1')
-            container = 'msc121-context-' + name + '-' + uuid.uuid4().hex[:8]
+            container = w.NAMESPACE + '-context-' + name + '-' + uuid.uuid4().hex[:8]
             containers.append(container)
             log_path = report_dir / (name + '.log')
             started = time.monotonic()
             status = 'timeout'
-            with tempfile.NamedTemporaryFile(mode='w', prefix='msc121-context-', delete=True) as env_file:
+            with tempfile.NamedTemporaryFile(mode='w', prefix=w.NAMESPACE + '-context-', delete=True) as env_file:
                 os.chmod(env_file.name, 0o600)
                 for key, value in env.items():
                     if '\n' in str(value):
@@ -138,14 +138,14 @@ def main():
                 env_file.flush()
                 try:
                     w.execute(['docker', 'run', '-d', '--name', container,
-                        '--label', 'com.myscoutee.task=MSC-121', '--network', 'host',
+                        '--label', 'com.myscoutee.project=' + json.loads((w.SHELL / 'assemblies.json').read_text())['projectName'], '--network', 'host',
                         '--memory', str(assembly['memoryMiB']) + 'm', '--cpus', '2',
                         '--user', '10001:10001', '--read-only', '--cap-drop', 'ALL',
                         '--security-opt', 'no-new-privileges', '--env-file', env_file.name,
                         '--tmpfs', '/tmp:rw,size=128m',
                         '--tmpfs', '/var/lib/myscoutee:rw,uid=10001,gid=10001,size=16m',
                         '--mount', f'type=bind,source={jar},target=/app/application.jar,readonly',
-                        'myscoutee-service-' + assembly['runtimeStage'] + ':msc121',
+                        w.IMAGES['prefix'] + assembly['runtimeStage'] + ':' + w.IMAGES['buildTag'],
                         'java', '-Xmx' + str(assembly['heapMiB']) + 'm', '-jar', '/app/application.jar'])
                     while time.monotonic() - started < 90:
                         logs = w.execute(['docker', 'logs', container], check=False)

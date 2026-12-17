@@ -4,7 +4,7 @@
   "schemaVersion": 39,
   "version": 1,
   "tags": [
-    "@ISSUE@"
+    "@PROJECT_NAME@"
   ],
   "refresh": "30s",
   "time": {

@@ -85,7 +85,7 @@ def main():
     for stage in sorted({item['runtimeStage'] for item in assemblies.values()}):
         reference = prefix + stage + ':' + tag
         run('docker', 'build', '--target', stage,
-            '--file', BACKEND / 'server/docker/images/profilemanagement/prod/Dockerfile',
+            '--file', BACKEND / 'server/docker/images/server/java/prod/Dockerfile',
             '--tag', reference, context)
         runtimes[stage] = inspect(reference)['Id']
         with (STATE / 'images.tsv').open('a') as inventory:

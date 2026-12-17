@@ -116,12 +116,12 @@ tasks.register('writeAssemblyInputs') {
         ['build.gradle', 'settings.gradle', 'build-logic/service.gradle',
          'gradlew', 'tools/assembly_images.py', 'tools/render-deployment.py',
          'deploy/images/service.Dockerfile.template'].each { addSource(rootProject.file(it)) }
-        ['server/gradle/libs.versions.toml', 'server/gradle/base-domains.json',
-         'server/gradle/base-dependencies.gradle', 'server/gradle/dependency-policy.gradle',
-         'server/gradle/wrapper/gradle-wrapper.properties',
-         'server/projects/profile/src/main/resources/application.yaml',
-         'server/projects/profile/src/main/resources/application-prod.yaml',
-         'server/projects/profile/src/main/resources/mongo-domain-types.properties'].each {
+        ['server/app/java/gradle/libs.versions.toml', 'server/app/java/gradle/base-domains.json',
+         'server/app/java/gradle/base-dependencies.gradle', 'server/app/java/gradle/dependency-policy.gradle',
+         'server/app/java/gradle/wrapper/gradle-wrapper.properties',
+         'server/app/java/src/main/resources/application.yaml',
+         'server/app/java/src/main/resources/application-prod.yaml',
+         'server/app/java/src/main/resources/mongo-domain-types.properties'].each {
             addSource(new File(rootProject.backendRoot, it))
         }
         [project, project(':contracts')].each { owner ->
@@ -139,7 +139,7 @@ tasks.register('writeAssemblyInputs') {
             schemaVersion: 1, service: project.name, files: files,
             properties: [assembly: assembly, imports: explicitImports,
                 repositoryFactoryBean: rootProject.assemblyConfiguration.repositoryFactoryBean,
-                issue: rootProject.assemblyConfiguration.issue, version: project.version.toString(),
+                projectName: rootProject.assemblyConfiguration.projectName, version: project.version.toString(),
                 java: java.toolchain.languageVersion.get().toString(), gradle: gradle.gradleVersion]]) + '\n'
     }
 }
@@ -193,7 +193,7 @@ management.metrics.distribution.percentiles-histogram.http.server.requests=true
 """
         def metadata = new File(resources, 'META-INF/myscoutee-assembly.properties')
         metadata.parentFile.mkdirs()
-        metadata.text = "assembly=${project.name}\nissue=${rootProject.assemblyConfiguration.issue}\nassembly.inputs.sha256=${inputs.properties.assemblyInputFingerprint}\ndomains=${domains.join(',')}\n"
+        metadata.text = "assembly=${project.name}\nprojectName=${rootProject.assemblyConfiguration.projectName}\nassembly.inputs.sha256=${inputs.properties.assemblyInputFingerprint}\ndomains=${domains.join(',')}\n"
     }
 }
 tasks.named('compileJava') { dependsOn 'generateAssembly' }

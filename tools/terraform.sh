@@ -52,6 +52,12 @@ if not target.exists() or target.read_bytes() != content:
 PY
 terraform_bin="${state_root}/tools/terraform"
 module="$(python3 "${support_root}/tools/terraform_state.py" module)"
+# Linux limits Unix socket paths to 107 bytes. A nested CI checkout can
+# exceed that before go-plugin appends its random filename. Keep cloud-init
+# files in the stable lab TMPDIR, and isolate only the provider RPC sockets.
+PLUGIN_UNIX_SOCKET_DIR="$(mktemp -d /tmp/myscoutee-tf.XXXXXXXX)"
+export PLUGIN_UNIX_SOCKET_DIR
+trap 'rmdir -- "$PLUGIN_UNIX_SOCKET_DIR"' EXIT
 case "${1:-validate}" in
   validate)
     "${terraform_bin}" -chdir="${module}" init -backend=false -input=false
@@ -59,6 +65,6 @@ case "${1:-validate}" in
     "${terraform_bin}" -chdir="${module}" validate
     ;;
   fmt) "${terraform_bin}" -chdir="${module}" fmt ;;
-  run) shift; exec "${terraform_bin}" -chdir="${module}" "$@" ;;
+  run) shift; "${terraform_bin}" -chdir="${module}" "$@" ;;
   *) echo 'Usage: terraform.sh [validate|fmt|clean-tools|run <terraform arguments>]' >&2; exit 2 ;;
 esac

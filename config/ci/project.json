@@ -7,11 +7,10 @@
   },
   "release_notes": "guides/releases/v{version}.md",
   "terraform_module": {
-    "name": "labkvm",
+    "name": "myscoutee-kvm",
     "system": "libvirt",
     "directory": "infra",
-    "subdirectory": "terraform",
-    "version": "1.5.0"
+    "subdirectory": "terraform"
   },
   "release_name": "MyScoutee Microservices"
 }

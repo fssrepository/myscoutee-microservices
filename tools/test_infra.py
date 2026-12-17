@@ -235,7 +235,7 @@ class MongoConversionSafetyTest(unittest.TestCase):
     def test_foreign_replica_members_are_never_reconfigured(self):
         from types import SimpleNamespace
         with patch.object(mongo_replica.w, 'kube', return_value=SimpleNamespace(stdout='{"status":{"readyReplicas":1}}')), \
-             patch.object(mongo_replica, 'direct', return_value={'config': {'_id': 'msc121', 'members': [{'host': 'foreign:27017'}]}}):
+             patch.object(mongo_replica, 'direct', return_value={'config': {'_id': 'backend', 'members': [{'host': 'foreign:27017'}]}}):
             with self.assertRaisesRegex(RuntimeError, 'refusing reconfiguration'):
                 mongo_replica.configured()
 
@@ -355,7 +355,7 @@ class SeedBootstrapSafetyTest(unittest.TestCase):
             files = self.catalog_files(directory)
             files['mongo-seed-policy.inc'].write_text(
                 'allowed_collections_by_db="myscoutee_db:appSettings,landingSlides,other;production_db:appSettings,landingSlides,other"\n')
-            allowlist = 'msc121_real:appSettings,landingSlides,other;msc121_demo:*'
+            allowlist = 'backend_real:appSettings,landingSlides,other;backend_demo:*'
             before = seed_mongo.catalog_baseline_fingerprint(files, allowlist, 'landingSlides')
             files['demo_db/landingSlides.json'].write_text('[{"_id":"changed"}]')
             with self.assertRaisesRegex(RuntimeError, 'Source changes exceed'):
@@ -370,7 +370,7 @@ class SeedBootstrapSafetyTest(unittest.TestCase):
                 files = self.catalog_files(directory)
                 files['mongo-seed-policy.inc'].write_text(
                     'allowed_collections_by_db="myscoutee_db:appSettings,landingSlides,other;production_db:appSettings,landingSlides,other"\n')
-                allowlist = 'msc121_real:appSettings,landingSlides,other;msc121_demo:*'
+                allowlist = 'backend_real:appSettings,landingSlides,other;backend_demo:*'
                 before = seed_mongo.catalog_baseline_fingerprint(files, allowlist, 'landingSlides')
                 files[filename].write_text(files[filename].read_text() + '# changed\n')
                 with self.assertRaisesRegex(RuntimeError, 'Source changes exceed'):
@@ -439,7 +439,7 @@ class WorkloadCredentialsTest(unittest.TestCase):
                     'assets': {'domains': ['assets']}}
         environment = 'MYSCOUTEE_REMOTE_CONFIGURATION_CATALOG_READ_TOKEN'
         with tempfile.TemporaryDirectory() as directory, patch.object(workloads, 'TRANSPORTS', [binding]):
-            source = Path(directory) / 'server/projects/profile/src/main/java/com/raxim/myscoutee/domain/notifications/service/Worker.java'
+            source = Path(directory) / 'server/app/java/src/main/java/com/raxim/myscoutee/domain/notifications/service/Worker.java'
             source.parent.mkdir(parents=True)
             source.write_text('import com.raxim.myscoutee.domain.platform.api.NotificationPolicy; class Consumer { private NotificationPolicy owner; }')
             scoped = workloads.transport_credentials_by_service(services, directory)
@@ -488,7 +488,7 @@ class WorkloadCredentialsTest(unittest.TestCase):
                     'unrelated': {'domains': ['email']}}
         environment = 'MYSCOUTEE_REMOTE_ACCESS_PERMISSIONS_READ_TOKEN'
         with tempfile.TemporaryDirectory() as directory, patch.object(workloads, 'TRANSPORTS', [binding]):
-            source = Path(directory) / 'server/projects/profile/src/main/java/com/raxim/myscoutee/domain/help/service/Help.java'
+            source = Path(directory) / 'server/app/java/src/main/java/com/raxim/myscoutee/domain/help/service/Help.java'
             source.parent.mkdir(parents=True)
             source.write_text('import com.raxim.myscoutee.domain.access.api.ConsentAuthorization; class Consumer { private ConsentAuthorization owner; }')
             scoped = workloads.transport_credentials_by_service(services, directory)
@@ -523,7 +523,7 @@ class WorkloadCredentialsTest(unittest.TestCase):
         services = {'identity': {'domains': ['accounts']}, 'affinity': {'domains': ['affinity']},
                     'unrelated': {'domains': ['email']}}
         with tempfile.TemporaryDirectory() as directory, patch.object(workloads, 'TRANSPORTS', [binding]):
-            root = Path(directory) / 'server/projects/profile/src/main/java/com/raxim/myscoutee/domain'
+            root = Path(directory) / 'server/app/java/src/main/java/com/raxim/myscoutee/domain'
             for domain in ['accounts', 'email']:
                 source = root / domain / 'service/Consumer.java'
                 source.parent.mkdir(parents=True)
@@ -538,7 +538,7 @@ class WorkloadCredentialsTest(unittest.TestCase):
                     'unrelated': {'domains': ['email']}}
         environment = 'MYSCOUTEE_REMOTE_USER_AFFINITY_READ_TOKEN'
         with tempfile.TemporaryDirectory() as directory, patch.object(workloads, 'TRANSPORTS', bindings):
-            source = Path(directory) / 'server/projects/profile/src/main/java/com/raxim/myscoutee/domain/accounts/service/Profile.java'
+            source = Path(directory) / 'server/app/java/src/main/java/com/raxim/myscoutee/domain/accounts/service/Profile.java'
             source.parent.mkdir(parents=True)
             source.write_text('import com.raxim.myscoutee.domain.affinity.api.UserAffinityScores; class Consumer { private UserAffinityScores owner; }')
             scoped = workloads.transport_credentials_by_service(services, directory)
@@ -653,7 +653,7 @@ class HostSafetyTest(unittest.TestCase):
         state = {'owned_units': ['libvirtd.service'], 'default_network_preexisting': False}
         with patch.object(host, 'unit_value', return_value='active'), \
              patch.object(host, 'no_foreign_resources'), \
-             patch.object(host, 'run', return_value=subprocess.CompletedProcess([], 0, 'myscoutee-msc121\n')), \
+             patch.object(host, 'run', return_value=subprocess.CompletedProcess([], 0, 'myscoutee-backend\n')), \
              patch.object(host, 'execute') as execute:
             with self.assertRaisesRegex(RuntimeError, 'Stop the lab VM'):
                 host.stop(state)
@@ -661,6 +661,19 @@ class HostSafetyTest(unittest.TestCase):
 
 
 class VmSafetyTest(unittest.TestCase):
+    def test_verify_requires_schema_node_and_zero_drift_without_applying(self):
+        with patch.object(vm, 'require_ready') as ready, patch.object(vm, 'ssh') as ssh, \
+             patch.object(vm, 'init'), patch.object(vm, 'terraform') as terraform:
+            terraform.side_effect = subprocess.CalledProcessError(2, 'terraform plan')
+            with self.assertRaises(subprocess.CalledProcessError):
+                vm.verify_infrastructure()
+            ready.assert_called_once()
+            self.assertIn('schema --system', ssh.call_args_list[0].args[0])
+            self.assertIn('node/' + vm.NAME, ssh.call_args_list[1].args[0])
+            terraform.assert_called_once()
+            self.assertEqual('plan', terraform.call_args.args[0])
+            self.assertIn('-detailed-exitcode', terraform.call_args.args)
+
     def test_completed_cloud_init_with_warnings_still_checks_kubernetes(self):
         responses=[subprocess.CompletedProcess([],2,json.dumps({'status':'done','errors':[]})),
                    subprocess.CompletedProcess([],0,'ok\n')]

@@ -21,7 +21,7 @@ services:
       - ${LAB_MONITORING_BUILD_DIRECTORY:?Use lab.sh monitoring-up}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     labels:
-      com.myscoutee.task: ${LAB_ISSUE:?Use lab.sh monitoring-up}
+      com.myscoutee.project: ${LAB_PROJECT_NAME:?Use lab.sh monitoring-up}
   grafana:
     image: grafana/grafana:13.2.3
     network_mode: host
@@ -50,11 +50,11 @@ services:
       - ${LAB_MONITORING_BUILD_DIRECTORY:?Use lab.sh monitoring-up}/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     labels:
-      com.myscoutee.task: ${LAB_ISSUE:?Use lab.sh monitoring-up}
+      com.myscoutee.project: ${LAB_PROJECT_NAME:?Use lab.sh monitoring-up}
 volumes:
   prometheus-data:
     labels:
-      com.myscoutee.task: ${LAB_ISSUE:?Use lab.sh monitoring-up}
+      com.myscoutee.project: ${LAB_PROJECT_NAME:?Use lab.sh monitoring-up}
   grafana-data:
     labels:
-      com.myscoutee.task: ${LAB_ISSUE:?Use lab.sh monitoring-up}
+      com.myscoutee.project: ${LAB_PROJECT_NAME:?Use lab.sh monitoring-up}

@@ -48,7 +48,7 @@ def consumer_domains(binding, sources):
 
 
 def usage(shell, backend):
-    root = Path(backend) / 'server/projects/profile/src/main/java/com/raxim/myscoutee/domain'
+    root = Path(backend) / 'server/app/java/src/main/java/com/raxim/myscoutee/domain'
     sources = {domain.name: '\n'.join(file.read_text() for file in domain.rglob('*.java')
                if file.relative_to(domain).parts[0] not in ('api', 'dto', 'transport'))
                for domain in root.iterdir() if domain.is_dir()}

@@ -34,14 +34,48 @@ Run commands from the consuming backend or template repository root, or select
 it explicitly with `MYSCOUTEE_BACKEND_SOURCE`. Product inputs live in that
 repository's `config/microservices/`; its optional Java/test sources live under
 the owning domain/common source unit. Product QA scenarios are under
-`tests/e2e/microservices/`, with operator documentation in
-`guides/development/microservices/README.md`.
+`tests/e2e/microservices/`.
 
 ```sh
 ../myscoutee-microservices/gradlew --no-daemon --parallel :bootstrap-tests:test --tests '*LocalizationHttpTest'
 bash ../myscoutee-microservices/tools/lab.sh render
 python3 ../myscoutee-microservices/tools/seed-mongo.py --verify
 python3 ../myscoutee-microservices/tools/check-session.py --help
+```
+
+### Rebuild one Java deployment
+
+Initialize the product's Git submodules and install its locked dependencies.
+The Java wrapper and sources live in `server/app/java`. Stop any Compose profile
+and its frontend watcher before building. Run the following from one product
+root at a time. Both local KVM environments use the same forwarding port.
+
+```sh
+set -e
+tools=../myscoutee-microservices/tools
+export SERVER_LANGUAGE=java
+export MYSCOUTEE_VERSION="$(python3 "$tools/runtime_config.py" environment.MYSCOUTEE_VERSION)"
+for action in assembly-images frontend-image minio-image support-images release-simulator-image
+do
+  bash "$tools/lab.sh" "$action"
+done
+python3 "$tools/workloads.py" lock-images
+```
+
+Check in the resulting product-specific `config/microservices/deploy/images.lock.json`.
+For a new local guest, run `python3 "$tools/vm.py" start` and
+`python3 "$tools/vm.py" verify` after preparing the infrastructure assets.
+For an already provisioned guest, `python3 "$tools/vm.py" resume` boots the recorded
+machine without applying a changed recipe. When replacing existing backend images,
+run `python3 "$tools/workloads.py" backends-stop` before the rollout.
+
+```sh
+python3 "$tools/workloads.py" up
+python3 "$tools/workloads.py" forward
+port="$(python3 "$tools/runtime_config.py" localPort)"
+curl -fsS "http://127.0.0.1:$port/api/health"
+curl -fsS "http://127.0.0.1:$port/app-version.json"
+python3 "$tools/vm.py" stop
 ```
 
 ### Mongo initialization

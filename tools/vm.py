@@ -555,6 +555,19 @@ def require_ready():
     print('KVM guest and Kubernetes API are ready; no startup or provisioning needed.')
 
 
+def verify_infrastructure():
+    """Verify an existing deployment without creating or replacing resources."""
+    require_ready()
+    ssh('sudo cloud-init schema --system')
+    ssh('sudo k3s kubectl wait --for=condition=Ready node/' + NAME + ' --timeout=90s', timeout=100)
+    init()
+    # A successful plan alone can still contain a replacement. Exit code 2
+    # means drift, so let the command fail the check in that case as well.
+    terraform('plan', '-input=false', '-detailed-exitcode',
+              '-var-file=' + str(VM / 'inputs.tfvars.json'))
+    print('Cloud-init schema valid, K3s node Ready and Terraform plan unchanged.')
+
+
 def start():
     resources = ownership()
     preflight(resources)
@@ -714,7 +727,7 @@ def require_libvirt_access():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['preflight', 'prepare', 'start', 'resume', 'ready', 'stop', 'destroy', 'status', 'kubeconfig', 'ssh', 'observe', 'console'])
+    parser.add_argument('action', choices=['preflight', 'prepare', 'start', 'resume', 'ready', 'verify', 'stop', 'destroy', 'status', 'kubeconfig', 'ssh', 'observe', 'console'])
     parser.add_argument('--once', action='store_true', help='Print one observe snapshot and exit.')
     args = parser.parse_args()
     if args.once and args.action != 'observe':
@@ -741,6 +754,8 @@ def main():
             resume()
         elif args.action == 'ready':
             require_ready()
+        elif args.action == 'verify':
+            verify_infrastructure()
         elif args.action == 'stop':
             stop()
         elif args.action == 'destroy':

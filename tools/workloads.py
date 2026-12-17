@@ -227,7 +227,7 @@ def transport_settings(services):
 
 def transport_credentials_by_service(services, backend):
     """Mirror the explicit build imports: give a capability only to its owner and consumers."""
-    root = Path(backend) / 'server/projects/profile/src/main/java/com/raxim/myscoutee/domain'
+    root = Path(backend) / 'server/app/java/src/main/java/com/raxim/myscoutee/domain'
     sources = {domain: '\n'.join(path.read_text() for path in (root / domain).rglob('*.java')
                if path.relative_to(root / domain).parts[0] not in ('api', 'dto', 'transport'))
                for service in services.values() for domain in service['domains']}

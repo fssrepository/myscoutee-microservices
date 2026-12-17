@@ -8,7 +8,7 @@ RUN java -Djarmode=tools -jar application.jar extract --layers --destination ext
 FROM ${RUNTIME_IMAGE}
 ARG BACKEND_REVISION
 ARG BACKEND_DIRTY
-LABEL com.myscoutee.task="@ISSUE@" \
+LABEL com.myscoutee.project="@PROJECT_NAME@" \
       com.myscoutee.assembly="@SERVICE@" \
       org.opencontainers.image.revision="${BACKEND_REVISION}" \
       com.myscoutee.backend-dirty="${BACKEND_DIRTY}"

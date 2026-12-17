@@ -17,7 +17,7 @@ monitoring_project="$(config lab.monitoringProject)"
 export LAB_PROMETHEUS_PORT="$(config lab.prometheusPort)"
 export LAB_GRAFANA_PORT="$(config lab.grafanaPort)"
 export LAB_MONITORING_PROJECT="${monitoring_project}"
-export LAB_ISSUE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["issue"])' "${shell_root}/assemblies.json")"
+export LAB_PROJECT_NAME="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["projectName"])' "${shell_root}/assemblies.json")"
 
 preflight() {
   python3 - <<'PY'
@@ -48,7 +48,7 @@ build_jars() {
 require_idle_build_owner() {
   # Never compete with an existing hot-deploy owner. Preflight output remains reviewable.
   preflight
-  if ps -eo args= | grep -E '[b]ootRun|[f]rontend_auto_watch|[s]tart_profilemanagement_dev|[n]g serve' >/dev/null; then
+  if ps -eo args= | grep -E '[b]ootRun|[f]rontend_auto_watch|[s]tart_server_dev|[n]g serve' >/dev/null; then
     echo 'An existing dev build/server owns compilation. Use its pipeline; separate assembly build stopped.' >&2
     exit 2
   fi
@@ -80,7 +80,7 @@ package_frontend_image() {
     --build-context "frontend-prod=${frontend}/prod" \
     --build-context "nginx-config=${backend_root}/config/nginx" \
     --build-arg "NGINX_BASE_IMAGE=${NGINX_BASE_IMAGE:-$(config images.nginxBase)}" \
-    --label "com.myscoutee.task=${LAB_ISSUE}" --tag "${frontend_base}" \
+    --label "com.myscoutee.project=${LAB_PROJECT_NAME}" --tag "${frontend_base}" \
     "${backend_root}/server/docker"
   record_image "${frontend_base}"
   docker tag "${frontend_base}" "${image_prefix}frontend:${image_tag}"
@@ -103,7 +103,7 @@ build_minio_image() {
   chmod 0600 "${state_root}/images.tsv"
   # Reuse the production image and seed startup; startup never calls this build.
   docker build --file "${backend_root}/server/docker/images/minio/Dockerfile" \
-    --label "com.myscoutee.task=${LAB_ISSUE}" --tag "${image_prefix}minio:${image_tag}" \
+    --label "com.myscoutee.project=${LAB_PROJECT_NAME}" --tag "${image_prefix}minio:${image_tag}" \
     "${backend_root}/server"
   record_image "${image_prefix}minio:${image_tag}"
 }
@@ -115,12 +115,12 @@ build_release_simulator_image() {
   chmod 0600 "${state_root}/images.tsv"
   mkdir -p "${build_root}/runtime-context"
   docker build --file "${backend_root}/server/docker/images/release-simulator/Dockerfile" \
-    --label "com.myscoutee.task=${LAB_ISSUE}" --tag "${image_prefix}release-simulator-base:${image_tag}" \
+    --label "com.myscoutee.project=${LAB_PROJECT_NAME}" --tag "${image_prefix}release-simulator-base:${image_tag}" \
     "${build_root}/runtime-context"
   record_image "${image_prefix}release-simulator-base:${image_tag}"
   docker build --network=none --pull=false --file "${support_root}/deploy/release-simulator.Dockerfile" \
     --build-arg "RELEASE_SIMULATOR_BASE_IMAGE=${image_prefix}release-simulator-base:${image_tag}" \
-    --build-context "backend-source=${backend_root}" --label "com.myscoutee.task=${LAB_ISSUE}" \
+    --build-context "backend-source=${backend_root}" --label "com.myscoutee.project=${LAB_PROJECT_NAME}" \
     --tag "${image_prefix}release-simulator:${image_tag}" "${build_root}/runtime-context"
   record_image "${image_prefix}release-simulator:${image_tag}"
 }
@@ -135,7 +135,7 @@ build_support_images() {
   # sidecar or init container runs from this data-only artifact.
   image_ref="${image_prefix}mongo-seed:${image_tag}"
   docker build --network=none --pull=false --file "${support_root}/deploy/mongo-seed.Dockerfile" \
-    --label "com.myscoutee.task=${LAB_ISSUE}" --tag "${image_ref}" \
+    --label "com.myscoutee.project=${LAB_PROJECT_NAME}" --tag "${image_ref}" \
     "${backend_root}/server/docker/conf/mongodb"
   record_image "${image_ref}"
   # Production Dockerfiles own these optimized Go binaries. Build serially;
@@ -148,7 +148,7 @@ build_support_images() {
     fi
     [[ -f "${dockerfile}" ]] || { echo "Missing canonical Dockerfile: ${dockerfile}" >&2; return 2; }
     image_ref="${image_prefix}${service}:${image_tag}"
-    docker build --file "${dockerfile}" --label "com.myscoutee.task=${LAB_ISSUE}" \
+    docker build --file "${dockerfile}" --label "com.myscoutee.project=${LAB_PROJECT_NAME}" \
       --tag "${image_ref}" "${source}"
     record_image "${image_ref}"
   done < <(python3 - "${shell_root}/deploy/runtime.json" <<'CONFIG'
@@ -174,8 +174,8 @@ build_images() {
   mkdir -p "${build_root}/runtime-context"
   for stage in jre-runtime media-runtime; do
     image_ref="${image_prefix}${stage}:${image_tag}"
-    docker build --target "${stage}" --label "com.myscoutee.task=${LAB_ISSUE}" \
-      --file "${backend_root}/server/docker/images/profilemanagement/prod/Dockerfile" \
+    docker build --target "${stage}" --label "com.myscoutee.project=${LAB_PROJECT_NAME}" \
+      --file "${backend_root}/server/docker/images/server/java/prod/Dockerfile" \
       --tag "${image_ref}" "${build_root}/runtime-context"
     record_image "${image_ref}"
   done
