@@ -84,7 +84,7 @@ to check which file the current shell selects.
 For a new local guest, run `python3 "$tools/vm.py" start` and
 `python3 "$tools/vm.py" verify` after preparing the infrastructure assets.
 For an already provisioned guest, `python3 "$tools/vm.py" resume` boots the recorded
-machine without applying a changed recipe. When replacing existing backend images,
+machine without applying a changed recipe. When replacing existing backend images or the Mongo seed image,
 run `python3 "$tools/workloads.py" backends-stop` before the rollout.
 
 ```sh
@@ -117,8 +117,16 @@ Only the first Mongo replica member runs initialization; the second receives
 its data through replication.
 
 The official Mongo entrypoint initializes an empty data volume, as in Compose.
-Existing data is never reset or reseeded by mounting a new seed artifact. A
-previous incomplete installation requires explicit recovery. The older
+When the seed image changes, the rollout first updates MongoDB with the backend
+replicas stopped. It waits for a healthy primary and secondary before continuing.
+On an upgrade that enables backend services, a Helm pre-upgrade Job mounts
+the new seed image read-only. It runs the packaged MongoDB migration runner
+for both REAL and DEMO before the services start. The runner reads
+`deploymentConfigurations.schemaVersion` and applies pending release directories
+in order. A failure stops the rollout. Retry after correcting the cause.
+
+Mounting a new image preserves existing data. An incomplete initial import
+requires explicit recovery. The older
 `seed-mongo.py` commands remain explicit recovery/migration tools for installations
 with their bootstrap marker; they are not part of normal application startup.
 

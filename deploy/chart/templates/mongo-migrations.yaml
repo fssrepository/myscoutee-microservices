@@ -1,0 +1,70 @@
+{{- if and .Release.IsUpgrade .Values.mongodb.migrate }}
+{{- $host := "mongodb:27017" }}
+{{- if .Values.mongodb.replicaSet }}
+{{- $host = printf "%s/mongodb:27017,mongodb-secondary:27017" .Values.databases.replicaSet }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongo-migrations
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: {{ .Release.Namespace }}
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: {{ .Release.Namespace }}
+        app.kubernetes.io/name: mongo-migrations
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: migrate
+        image: {{ .Values.images.mongodb.reference | quote }}
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: ["ALL"]}
+        command: [/bin/sh, -eu, -c]
+        args:
+        - |
+          for database in "$MONGO_REAL_DATABASE" "$MONGO_DEMO_DATABASE"; do
+            mongosh --quiet --norc --host "$MONGO_HOST" "$database" --eval '
+              db.auth(process.env.MONGO_APP_USERNAME, process.env.MONGO_APP_PASSWORD);
+              load(process.env.MYSCOUTEE_MIGRATION_DIRECTORY + "/run-data-migrations.js");
+            '
+          done
+        env:
+        - {name: HOME, value: /tmp}
+        - {name: MONGO_HOST, value: {{ $host | quote }}}
+        - {name: MYSCOUTEE_MIGRATION_DIRECTORY, value: /docker-entrypoint-initdb.d/migrations}
+        {{- range $key := list "MONGO_APP_USERNAME" "MONGO_APP_PASSWORD" "MONGO_REAL_DATABASE" "MONGO_DEMO_DATABASE" }}
+        - name: {{ $key }}
+          valueFrom:
+            secretKeyRef: {name: mongodb-bootstrap, key: {{ $key }}}
+        {{- end }}
+        volumeMounts:
+        - {name: seed, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+        - {name: scratch, mountPath: /tmp}
+      volumes:
+      - name: seed
+        image:
+          reference: {{ (index .Values.images "mongo-seed").reference | quote }}
+          pullPolicy: {{ .Values.imagePullPolicy }}
+      - name: scratch
+        emptyDir: {}
+{{- end }}

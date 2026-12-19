@@ -134,10 +134,13 @@ build_support_images() {
   touch "${state_root}/images.tsv"
   chmod 0600 "${state_root}/images.tsv"
   local service source image_ref
+  local packaging="${MYSCOUTEE_PACKAGING_SOURCE:-${backend_root}/config/packaging/node_modules/@fssrepository/myscoutee-packaging}"
   # The native Kubernetes image volume mounts these files directly. No process,
   # sidecar or init container runs from this data-only artifact.
   image_ref="${image_prefix}mongo-seed:${image_tag}"
   docker build --network=none --pull=false --file "${support_root}/deploy/mongo-seed.Dockerfile" \
+    --build-context "migrations=${backend_root}/config/packaging/migrations" \
+    --build-context "packaging=${packaging}/runtime/data" \
     --label "com.myscoutee.project=${LAB_PROJECT_NAME}" --tag "${image_ref}" \
     "${backend_root}/server/docker/conf/mongodb"
   record_image "${image_ref}"

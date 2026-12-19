@@ -11,6 +11,22 @@ import workloads as w
 
 
 class MongoSeedVolumeTest(unittest.TestCase):
+    def test_seed_change_requires_a_coordinated_replica_rollout(self):
+        import mongo_replica
+        current = {'metadata': {'labels': w.LABEL}, 'spec': {'template': {'spec': {'volumes': [
+            {'name': 'init', 'image': {'reference': 'old'}}
+        ]}}}}
+        with patch.object(mongo_replica, 'existing', return_value=current):
+            self.assertFalse(mongo_replica.seed_image_changed('old'))
+            self.assertTrue(mongo_replica.seed_image_changed('new'))
+        with patch.object(mongo_replica, 'existing', return_value=None):
+            self.assertFalse(mongo_replica.seed_image_changed('new'))
+        running = {'metadata': {'name': 'identity'},
+                   'spec': {'replicas': 1, 'template': {'spec': {'containers': [{'image': 'same'}]}}}}
+        with patch.object(w, 'backend_deployments', return_value=[running]):
+            with self.assertRaisesRegex(RuntimeError, 'backends-stop'):
+                w.require_backend_upgrade_quiescence({'identity': {'reference': 'same'}}, seed_changed=True)
+
     def test_seed_policy_preserves_real_demo_boundaries(self):
         from seed_mongo import seed_bundle
         files, policy, _ = seed_bundle(w.BACKEND)

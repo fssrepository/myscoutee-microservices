@@ -326,7 +326,7 @@ def chart_values(backends_enabled=True, *, credentials=None, cluster_dns=None, r
         'releaseSimulatorCertificate': ((release_simulator_certificate() if backends_enabled else '')
                                         if release_certificate is None else release_certificate),
         'mongodb': {'replicaSet': CONFIG.get('mongoReplicaSet', False), 'cpuLimit': str(CONFIG.get('mongoCpuLimit', 2)),
-                    'seedAllowedCollections': seed_policy(backend)},
+                    'seedAllowedCollections': seed_policy(backend), 'migrate': backends_enabled},
         'services': {name: {**config, 'replicas': 1 if backends_enabled else 0} for name, config in SERVICES.items()},
         'frontend': {'replicas': CONFIG['frontendReplicas'], 'nodePort': CONFIG['frontendNodePort']},
         'metricsNodePort': CONFIG['metricsNodePort'],
@@ -400,15 +400,15 @@ def backend_deployments():
     return backends
 
 
-def require_backend_upgrade_quiescence(images):
+def require_backend_upgrade_quiescence(images, *, seed_changed=False):
     """This lab uses coordinated upgrades while owner document schemas evolve."""
     deployments = backend_deployments()
     changed = any(any(c['image'] != images[item['metadata']['name']]['reference']
                       for c in item['spec']['template']['spec']['containers']) for item in deployments)
-    if not changed:
+    if not changed and not seed_changed:
         return
     if any(item['spec'].get('replicas', 0) or item['status'].get('replicas', 0) for item in deployments):
-        raise RuntimeError('Backend image changes require workloads.py backends-stop before up; support services remain running.')
+        raise RuntimeError('Backend or Mongo seed image changes require workloads.py backends-stop before up; support services remain running.')
     pods = kube_json('-n', NAMESPACE, 'get', 'pods')['items']
     if any(p['metadata'].get('labels', {}).get('app.kubernetes.io/name') in SERVICES for p in pods):
         raise RuntimeError('Wait for all old backend pods to terminate before the coordinated upgrade.')
@@ -454,16 +454,24 @@ def chart_directory():
 
 
 def deploy_chart(check_only=False, backends_enabled=True):
-    # Start the canonical simulator first on a fresh lab. Transfer only its public
-    # CA into a ConfigMap before starting the platform owner; never share its keys.
-    if backends_enabled and not check_only and not release_simulator_ready():
-        deploy_chart(backends_enabled=False)
-    if CONFIG.get('mongoReplicaSet') and not check_only:
-        from mongo_replica import configured, require_conversion_receipt, initialize, require_stateful_volumes
+    # Changing the seed image rolls both Mongo pods. Finish that rollout and
+    # wait for a writable replica set before running migrations or starting JVMs.
+    bootstrap = backends_enabled and not check_only and not release_simulator_ready()
+    replica = CONFIG.get('mongoReplicaSet') and not check_only
+    if replica:
+        from mongo_replica import configured, require_conversion_receipt, initialize, require_stateful_volumes, seed_image_changed
         require_conversion_receipt()
         require_stateful_volumes()
-        if backends_enabled and not configured():
-            deploy_chart(backends_enabled=False)
+        if backends_enabled:
+            images = image_lock()
+            if seed_image_changed(images['mongo-seed']['reference']):
+                require_backend_upgrade_quiescence(images, seed_changed=True)
+                bootstrap = True
+            elif not bootstrap and not configured():
+                bootstrap = True
+    if bootstrap:
+        deploy_chart(backends_enabled=False)
+        if replica:
             initialize()
     # Lint the bootstrap form without requiring a running simulator. Real backend
     # deployment must read its CA successfully; never replace it with an empty value.

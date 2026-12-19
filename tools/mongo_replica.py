@@ -173,6 +173,15 @@ def content_snapshot():
     return direct("const r={};for(const n of " + json.dumps([DATABASES["real"], DATABASES["demo"]]) + ") {const d=db.getSiblingDB(n);r[n]={hashes:d.runCommand({dbHash:1}).collections,indexes:{}};for(const c of d.getCollectionNames().sort())r[n].indexes[c]=d.getCollection(c).getIndexes();}print(JSON.stringify(r));")
 
 
+def seed_image_changed(reference):
+    current = existing('statefulset', 'mongodb')
+    if not current:
+        return False
+    require_owned(current)
+    volumes = current['spec']['template']['spec']['volumes']
+    return not any(v['name'] == 'init' and v.get('image', {}).get('reference') == reference for v in volumes)
+
+
 def require_stateful_volumes():
     legacy = existing('deployment', 'mongodb') or existing('pvc', 'mongodb')
     if not STATEFUL_STATE.exists():
