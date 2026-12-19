@@ -60,7 +60,8 @@ if (assembly.starters.contains('data-redis')) sharedPaths += 'common/redis/**'
 if (domains.contains('chat')) sharedPaths += 'common/config/ChatWebSocketConfig.java'
 sharedPaths += rootProject.assemblyConfiguration.sharedJavaIncludes
 sourceSets.main.java {
-    srcDirs = [canonicalJava] + rootProject.optionalMainJava + [generatedJava]
+    // Transport sources are nested inside canonicalJava. Match their package root first.
+    srcDirs = rootProject.optionalMainJava + [canonicalJava, generatedJava]
     exclude "${packageRoot}domain/*/transport/src/**"
     exclude "${packageRoot}common/microservices/**"
     domains.each { domain -> include "${packageRoot}domain/${domain}/**" }

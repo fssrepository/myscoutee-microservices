@@ -1,8 +1,9 @@
 apply plugin: 'jacoco'
 
 sourceSets.main.java {
-    srcDir rootProject.backendJava
+    // Gradle resolves changed files against the first matching source root.
     srcDirs rootProject.optionalMainJava
+    srcDir rootProject.backendJava
     exclude 'com/raxim/myscoutee/domain/*/transport/src/**'
     exclude 'com/raxim/myscoutee/common/microservices/**'
     include '**/ServiceSecurityConfiguration.java'
@@ -12,7 +13,7 @@ sourceSets.main.java {
     include '**/transport/**'
 }
 sourceSets.test.java {
-    srcDirs = [rootProject.backendJava] + rootProject.optionalTestJava
+    srcDirs = rootProject.optionalTestJava + [rootProject.backendJava]
     exclude 'com/raxim/myscoutee/domain/*/transport/src/**'
     exclude 'com/raxim/myscoutee/common/microservices/**'
     new groovy.json.JsonSlurper().parse(new File(rootProject.configRoot, 'tests.json')).testJavaIncludes.each { include it }

@@ -57,7 +57,7 @@ def build_rust(names):
     manifest = (APP / 'Cargo.toml').read_text()
     location = json.dumps(str(BASE / 'server/rust'))
     manifest = manifest.replace('path = "../../myscoutee-base/server/rust"',
-                                'path = ' + location + ', features = ["transport"]')
+                                'path = ' + location)
     manifest = manifest.replace('[package]', '[package]\nautobins = false')
     manifest += '\n[lib]\nname = "product"\npath = "lib.rs"\n'
     modules = []
@@ -75,7 +75,7 @@ def build_rust(names):
         manifest += f'\n[[bin]]\nname = "{name}"\npath = "{name}/main.rs"\n'
     generate(OUT / 'Cargo.toml', manifest)
     link(OUT / 'Cargo.lock', APP / 'Cargo.lock')
-    subprocess.run(['cargo', 'build', '--locked', '--release', '--bins'], cwd=OUT, check=True)
+    subprocess.run(['cargo', 'build', '--locked', '--release', '--bins', '--features', 'transport'], cwd=OUT, check=True)
     target = Path(os.environ.get('CARGO_TARGET_DIR', 'target'))
     for name in names:
         shutil.copyfile(OUT / target / 'release' / name, OUT / name / 'libs/server')
