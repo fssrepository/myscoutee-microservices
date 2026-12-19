@@ -29,8 +29,7 @@ class MongoSeedVolumeTest(unittest.TestCase):
             lock = Path(folder) / 'images.json'
             names = set(w.SERVICES) | set(w.CONFIG['dependencies']) | {'mongo-seed'}
             images = {name: {'id': 'sha256:' + 'a' * 64,
-                'reference': 'docker.io/library/' + w.IMAGES['prefix'] + name + ':' +
-                w.IMAGES['immutableVersion'] + '-' + 'a' * 12} for name in names}
+                'reference': w.image_reference(name, 'sha256:' + 'a' * 64)} for name in names}
             lock.write_text(json.dumps({'schemaVersion': 1, 'images': images}))
             with patch.object(w, 'LOCK', lock):
                 self.assertIn('mongo-seed', w.image_lock())

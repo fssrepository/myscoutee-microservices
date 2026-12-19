@@ -58,6 +58,7 @@ def audit_jar(name, assembly, transport_usage):
     classes = set()
     with zipfile.ZipFile(path) as jar:
         assert 'BOOT-INF/classes/com/raxim/myscoutee/Main.class' not in jar.namelist(), name
+        assert 'BOOT-INF/classes/com/raxim/myscoutee/microservices/bootstrap/CoreApplication.class' in jar.namelist(), name
         assert 'BOOT-INF/classes/application-dev.yaml' not in jar.namelist(), name
         assert 'SPRING_PROFILES_ACTIVE:prod' in jar.read('BOOT-INF/classes/application.yaml').decode(), name
         assert jar.read('BOOT-INF/classes/application-prod.yaml') == (BACKEND / 'server/app/java/src/main/resources/application-prod.yaml').read_bytes(), name

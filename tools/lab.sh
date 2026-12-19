@@ -10,7 +10,10 @@ build_root="${backend_root}/server/build/microservices"
 config() { python3 "${support_root}/tools/runtime_config.py" "$1"; }
 grafana_lab_password="$(config lab.grafanaPassword)"
 image_prefix="$(config images.prefix)"
+export MYSCOUTEE_VERSION="${MYSCOUTEE_VERSION:-$(config environment.MYSCOUTEE_VERSION)}"
 image_tag="$(config images.buildTag)"
+assembly_tag="$(config assembly-tag)"
+server_language="$(config server-language)"
 immutable_version="$(config images.immutableVersion)"
 frontend_base="$(config images.frontendBase)"
 monitoring_project="$(config lab.monitoringProject)"
@@ -173,14 +176,14 @@ build_images() {
   [[ -z "$(git -C "${backend_root}" status --porcelain --untracked-files=normal)" ]] || dirty=true
   mkdir -p "${build_root}/runtime-context"
   for stage in jre-runtime media-runtime; do
-    image_ref="${image_prefix}${stage}:${image_tag}"
+    image_ref="${image_prefix}${stage}:${assembly_tag}"
     docker build --target "${stage}" --label "com.myscoutee.project=${LAB_PROJECT_NAME}" \
       --file "${backend_root}/server/docker/images/server/java/prod/Dockerfile" \
       --tag "${image_ref}" "${build_root}/runtime-context"
     record_image "${image_ref}"
   done
   while IFS= read -r service; do
-    image_ref="${image_prefix}${service}:${image_tag}"
+    image_ref="${image_prefix}${service}:${assembly_tag}"
     docker build --file "${build_root}/deployment/${service}.Dockerfile" \
       --build-arg BACKEND_REVISION="${revision}" --build-arg BACKEND_DIRTY="${dirty}" \
       --tag "${image_ref}" "${build_root}/${service}/libs"
@@ -194,12 +197,15 @@ clean_images() {
   # Only task-recorded tags still pointing to the recorded image are removable.
   # No force, container removal, global prune, or build-cache removal.
   while IFS=$'\t' read -r image_ref expected; do
-    if ! { [[ "${expected}" =~ ^sha256:[a-f0-9]{64}$ ]] && python3 - "${image_ref}" "${shell_root}" <<'IDENTITY'
+    if ! { [[ "${expected}" =~ ^sha256:[a-f0-9]{64}$ ]] && python3 - "${image_ref}" "${support_root}" <<'IDENTITY'
 import re, sys
 sys.path.insert(0, sys.argv[2] + '/tools')
-from runtime_config import CONFIG
+from runtime_config import CONFIG, assembly_tag
 images = CONFIG['images']
-pattern = re.escape(images['prefix']) + r'[a-z0-9-]+:(?:' + re.escape(images['buildTag']) + '|' + re.escape(images['immutableVersion']) + r'-[a-f0-9]{12}|inputs-[a-f0-9]{64})'
+def tags(key):
+    values = {images[key], *(assembly_tag(CONFIG, lang, key) for lang in ('java', 'go', 'rust'))}
+    return '(?:' + '|'.join(map(re.escape, sorted(values))) + ')'
+pattern = re.escape(images['prefix']) + r'[a-z0-9-]+:(?:' + tags('buildTag') + '|' + tags('immutableVersion') + r'-[a-f0-9]{12}|inputs-[a-f0-9]{64})'
 if sys.argv[1] != images['frontendBase'] and not re.fullmatch(pattern, sys.argv[1]):
     raise SystemExit(1)
 IDENTITY
@@ -281,6 +287,13 @@ PY
       ;;
   esac
 }
+
+if [[ "$server_language" != java ]]; then
+  case "${1:-preflight}" in
+    build|images) require_idle_build_owner; exec python3 "${support_root}/tools/assembly_images.py" "${@:2}" ;;
+    jars|jars-build) echo 'JARs require SERVER_LANGUAGE=java. Use assembly-images for native builds.' >&2; exit 2 ;;
+  esac
+fi
 
 case "${1:-preflight}" in
   preflight) preflight ;;

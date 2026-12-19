@@ -43,10 +43,25 @@ python3 ../myscoutee-microservices/tools/seed-mongo.py --verify
 python3 ../myscoutee-microservices/tools/check-session.py --help
 ```
 
-### Rebuild one Java deployment
+### Rebuild a deployment
 
 Initialize the product's Git submodules and install its locked dependencies.
-The Java wrapper and sources live in `server/app/java`. Stop any Compose profile
+Select `java`, `go` or `rust` by exporting `SERVER_LANGUAGE` in the shell.
+Keep it set through the build, image lock and rollout. Each image contains
+one implementation. The gateway routes the same public paths to the same
+service groups, with application traffic on 8080 and management on 8081.
+
+Java uses the Gradle wrapper and sources in `server/app/java`. Go and Rust
+use their host toolchains and the product's matching `server/app` and
+`myscoutee-base` sources. Place Base alongside the product or set
+`MYSCOUTEE_BASE_SOURCE` to its checkout root. The native build links each
+product entry point in `config/microservices/go/<service>/main.go` or
+`config/microservices/rust/<service>.rs` with the shared host in this
+repository. It stages the build in `server/build/microservices`, using
+the application dependency locks. The image cache compares executable
+bytes, service settings, image recipe and runtime image ID.
+
+Stop any Compose profile
 and its frontend watcher before building. Run the following from one product
 root at a time. Both local KVM environments use the same forwarding port.
 
@@ -62,7 +77,10 @@ done
 python3 "$tools/workloads.py" lock-images
 ```
 
-Check in the resulting product-specific `config/microservices/deploy/images.lock.json`.
+Check in the product-specific lock under `config/microservices/deploy`.
+Java uses `images.lock.json`, Go uses `images.go.lock.json` and Rust uses
+`images.rust.lock.json`. Run `python3 "$tools/runtime_config.py" image-lock`
+to check which file the current shell selects.
 For a new local guest, run `python3 "$tools/vm.py" start` and
 `python3 "$tools/vm.py" verify` after preparing the infrastructure assets.
 For an already provisioned guest, `python3 "$tools/vm.py" resume` boots the recorded

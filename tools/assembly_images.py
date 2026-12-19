@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build only domain-group images whose actual Gradle/image inputs changed."""
+"""Build only domain-group images whose executable or build inputs changed."""
 import argparse
 import hashlib
 import json
@@ -62,7 +62,7 @@ def reuse(reference, registry_reference, service, key):
 
 
 def main():
-    from runtime_config import BACKEND, BUILD, SHELL, SUPPORT, STATE, CONFIG
+    from runtime_config import BACKEND, BUILD, SHELL, SUPPORT, STATE, CONFIG, LANGUAGE, ASSEMBLY_TAG
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--services', help='Optional comma-separated domain-group names')
     args = parser.parse_args()
@@ -74,26 +74,34 @@ def main():
             parser.error('Unknown assembly selection')
         assemblies = {name: item for name, item in assemblies.items() if name in selected}
     images = CONFIG['images']
-    prefix, tag = images['prefix'], images['buildTag']
+    prefix, tag = images['prefix'], ASSEMBLY_TAG
     registry = os.environ.get('MYSCOUTEE_ASSEMBLY_CACHE_REGISTRY', '').rstrip('/')
-    run(SUPPORT / 'gradlew', '--no-daemon', *[':' + name + ':writeAssemblyInputs' for name in assemblies])
+    native = LANGUAGE != 'java'
+    if native:
+        import native_assemblies
+        manifests = native_assemblies.compile_services(assemblies)
+        recipe = native_assemblies.RECIPE
+    else:
+        run(SUPPORT / 'gradlew', '--no-daemon', *[':' + name + ':writeAssemblyInputs' for name in assemblies])
+        manifests = {name: json.loads((BUILD / name / 'assembly-inputs.json').read_text()) for name in assemblies}
+        recipe = BACKEND / 'server/docker/images/server/java/prod/Dockerfile'
     run('python3', SUPPORT / 'tools/render-deployment.py', BACKEND)
     context = BUILD / 'runtime-context'
     context.mkdir(parents=True, exist_ok=True)
     STATE.mkdir(parents=True, exist_ok=True)
     runtimes = {}
-    for stage in sorted({item['runtimeStage'] for item in assemblies.values()}):
+    stages = {name: 'runtime' if native else item['runtimeStage'] for name, item in assemblies.items()}
+    for stage in sorted(set(stages.values())):
         reference = prefix + stage + ':' + tag
         run('docker', 'build', '--target', stage,
-            '--file', BACKEND / 'server/docker/images/server/java/prod/Dockerfile',
+            '--file', recipe,
             '--tag', reference, context)
         runtimes[stage] = inspect(reference)['Id']
         with (STATE / 'images.tsv').open('a') as inventory:
             inventory.write(reference + '\t' + runtimes[stage] + '\n')
     hashes, planned = {}, {}
     for name, assembly in assemblies.items():
-        manifest = json.loads((BUILD / name / 'assembly-inputs.json').read_text())
-        key = fingerprint(manifest, runtimes[assembly['runtimeStage']], hashes)
+        key = fingerprint(manifests[name], runtimes[stages[name]], hashes)
         reference = prefix + name + ':inputs-' + key
         remote = registry + '/kvm/' + name + ':inputs-' + key if registry else ''
         image_id = reuse(reference, remote, name, key)
@@ -101,7 +109,7 @@ def main():
                          'imageId': image_id, 'action': 'reuse' if image_id else 'build'}
         print(name + ': ' + planned[name]['action'] + ' (inputs ' + key[:12] + ')', flush=True)
     changed = [name for name, item in planned.items() if item['action'] == 'build']
-    if changed:
+    if changed and not native:
         run(SUPPORT / 'gradlew', '--no-daemon', '--parallel',
             *['-PassemblyInputFingerprint.' + name + '=' + planned[name]['inputFingerprint'] for name in changed],
             *[':' + name + ':bootJar' for name in changed])
@@ -110,11 +118,22 @@ def main():
     dirty = bool(run('git', '-C', BACKEND, 'status', '--porcelain', '--untracked-files=normal', capture=True).stdout)
     for name, item in planned.items():
         if item['action'] == 'build':
-            run('docker', 'build', '--file', BUILD / 'deployment' / (name + '.Dockerfile'),
-                '--build-arg', 'BACKEND_REVISION=' + revision,
-                '--build-arg', 'BACKEND_DIRTY=' + str(dirty).lower(),
+            if native:
+                project = manifests[name]['properties']['project']
+                options = ['--file', recipe, '--label', 'com.myscoutee.project=' + project,
+                           '--label', 'com.myscoutee.assembly=' + name,
+                           '--label', 'com.myscoutee.language=' + LANGUAGE,
+                           '--label', 'org.opencontainers.image.revision=' + revision,
+                           '--label', 'com.myscoutee.backend-dirty=' + str(dirty).lower()]
+                context = native_assemblies.OUT / name / 'libs'
+            else:
+                options = ['--file', BUILD / 'deployment' / (name + '.Dockerfile'),
+                           '--build-arg', 'BACKEND_REVISION=' + revision,
+                           '--build-arg', 'BACKEND_DIRTY=' + str(dirty).lower()]
+                context = BUILD / name / 'libs'
+            run('docker', 'build', *options,
                 '--label', INPUT_LABEL + '=' + item['inputFingerprint'],
-                '--tag', item['cacheReference'], BUILD / name / 'libs')
+                '--tag', item['cacheReference'], context)
             item['imageId'] = inspect(item['cacheReference'])['Id']
         reference = prefix + name + ':' + tag
         run('docker', 'tag', item['imageId'], reference)

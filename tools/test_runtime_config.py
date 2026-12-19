@@ -11,6 +11,28 @@ import workloads
 
 
 class RuntimeConfigTest(unittest.TestCase):
+    def test_build_language_selects_only_server_images(self):
+        default = runtime.CONFIG['environment']['SERVER_LANGUAGE']
+        self.assertEqual(runtime.server_language(runtime.CONFIG, None), default)
+        for language in ('java', 'go', 'rust'):
+            with self.subTest(language=language), patch.object(workloads, 'LANGUAGE', language):
+                version = runtime.assembly_tag(runtime.CONFIG, language, 'immutableVersion')
+                self.assertTrue(version.endswith('-' + language))
+                self.assertEqual(workloads.runtime_environment()['SERVER_LANGUAGE'], language)
+                for name in workloads.SERVICES:
+                    self.assertIn(':' + version + '-', workloads.image_reference(name, 'a' * 64))
+                for name in workloads.CONFIG['dependencies']:
+                    self.assertIn(':' + workloads.IMAGES['immutableVersion'] + '-',
+                                  workloads.image_reference(name, 'a' * 64))
+        config = copy.deepcopy(runtime.CONFIG)
+        config['images'].update(buildTag='1.6.1', immutableVersion='1.6.1')
+        for language in ('java', 'go', 'rust'):
+            self.assertEqual(runtime.assembly_tag(config, language), '1.6.1-' + language)
+            self.assertEqual(runtime.assembly_tag(config, language, 'immutableVersion'), '1.6.1-' + language)
+        for bad in ('', 'rust-java', 'Go', '../go'):
+            with self.assertRaises(ValueError):
+                runtime.server_language(runtime.CONFIG, bad)
+
     # Image inventories are build outputs. Their validation is covered by the
     # seed-volume/lock tests; composition tests must not require a prior build.
     @patch.object(workloads, 'image_lock', return_value={'fixture': {'reference': 'fixture@sha256:example'}})
@@ -47,8 +69,16 @@ class RuntimeConfigTest(unittest.TestCase):
         certificate_provider.assert_called_once_with()
 
     def test_runtime_reports_the_product_release_version(self):
-        package = json.loads((runtime.frontend_root() / 'package.json').read_text())
-        self.assertEqual(runtime.CONFIG['environment']['MYSCOUTEE_VERSION'], package['version'])
+        # The frontend submodule can stay on its previous release. The product
+        # supplies the version to the build stamp and all service groups.
+        version_file = runtime.BACKEND / 'VERSION'
+        if version_file.is_file():
+            version = version_file.read_text().strip()
+        else:
+            env = (runtime.BACKEND / 'server/.env').read_text().splitlines()
+            version, = [line.split('=', 1)[1] for line in env if line.startswith('MYSCOUTEE_VERSION=')]
+        self.assertEqual(runtime.CONFIG['environment']['MYSCOUTEE_VERSION'], version)
+        self.assertEqual(json.loads((runtime.SHELL / 'assemblies.json').read_text())['version'], version)
 
     def test_state_cannot_escape_or_select_an_absolute_host_path(self):
         for value in ('/var/lib/libvirt', '../other', 'lab/../../other', ''):

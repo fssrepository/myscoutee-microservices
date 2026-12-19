@@ -196,7 +196,12 @@ management.metrics.distribution.percentiles-histogram.http.server.requests=true
         metadata.text = "assembly=${project.name}\nprojectName=${rootProject.assemblyConfiguration.projectName}\nassembly.inputs.sha256=${inputs.properties.assemblyInputFingerprint}\ndomains=${domains.join(',')}\n"
     }
 }
-tasks.named('compileJava') { dependsOn 'generateAssembly' }
+tasks.named('compileJava') {
+    dependsOn 'generateAssembly'
+    // Changing generated imports can drop dependent classes from nested bootstrap source roots.
+    // Recompile the affected service as a unit. Unchanged services stay up to date.
+    options.incremental = false
+}
 tasks.named('processResources') { dependsOn 'generateAssembly' }
 tasks.named('bootJar') {
     archiveFileName = "myscoutee-${project.name}.jar"

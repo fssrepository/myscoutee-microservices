@@ -21,16 +21,17 @@ import time
 import uuid
 
 import vm
+from runtime_config import ASSEMBLY_TAG, IMAGE_LOCK, LANGUAGE, assembly_tag
 from transport_usage import consumer_domains
 
 SHELL = vm.SHELL
 BUILD = vm.BUILD
 BACKEND = vm.BACKEND
-CONFIG = json.loads((SHELL / 'deploy/runtime.json').read_text())
+CONFIG = vm.CONFIG
 SERVICES = json.loads((SHELL / 'assemblies.json').read_text())['services']
 TRANSPORTS = json.loads((SHELL / 'transport/bindings.json').read_text())['bindings']
 NAMESPACE = CONFIG['namespace']
-LOCK = SHELL / 'deploy/images.lock.json'
+LOCK = IMAGE_LOCK
 LABEL = {'app.kubernetes.io/part-of': NAMESPACE}
 IMAGES = CONFIG['images']
 PACKAGING = BACKEND / 'config/packaging/node_modules/@fssrepository/myscoutee-packaging'
@@ -52,12 +53,18 @@ def kube_json(*args):
     return json.loads(kube(*args, '-o', 'json').stdout)
 
 
+def image_reference(name, identity):
+    version = (assembly_tag(CONFIG, LANGUAGE, 'immutableVersion') if name in SERVICES
+               else IMAGES['immutableVersion'])
+    return 'docker.io/library/' + IMAGES['prefix'] + name + ':' + version + '-' + identity.removeprefix('sha256:')[:12]
+
+
 def image_lock():
     manifest = json.loads(LOCK.read_text())
     if manifest.get('schemaVersion') != 1 or set(manifest['images']) != set(SERVICES) | set(CONFIG['dependencies']) | set(CONFIG.get('volumeImages', {})):
         raise RuntimeError('Image lock does not match current assembly/dependency inventory.')
     for name, entry in manifest['images'].items():
-        expected = 'docker.io/library/' + IMAGES['prefix'] + name + ':' + IMAGES['immutableVersion'] + '-' + entry['id'].removeprefix('sha256:')[:12]
+        expected = image_reference(name, entry['id'])
         if not re.fullmatch(r'sha256:[a-f0-9]{64}', entry['id']) or entry['reference'] != expected:
             raise RuntimeError('Invalid immutable image identity: ' + name)
     return manifest['images']
@@ -65,7 +72,7 @@ def image_lock():
 
 def lock_images():
     images = {}
-    sources = {name: IMAGES['prefix'] + name + ':' + IMAGES['buildTag'] for name in SERVICES}
+    sources = {name: IMAGES['prefix'] + name + ':' + ASSEMBLY_TAG for name in SERVICES}
     sources.update(CONFIG['dependencies'])
     sources.update(CONFIG.get('volumeImages', {}))
     for name, source in sources.items():
@@ -73,7 +80,7 @@ def lock_images():
         fingerprint = vm.run(PACKAGING / 'release/lib/image-content-fingerprint.sh', 'docker', source).stdout.strip()
         images[name] = {'source': source, 'id': info['Id'], 'contentFingerprint': fingerprint,
                         'sourceDigests': info.get('RepoDigests', []),
-                        'reference': 'docker.io/library/' + IMAGES['prefix'] + name + ':' + IMAGES['immutableVersion'] + '-' + info['Id'].split(':')[1][:12]}
+                        'reference': image_reference(name, info['Id'])}
     candidate = json.dumps({'schemaVersion': 1, 'images': images}, indent=2) + '\n'
     if not LOCK.exists() or LOCK.read_text() != candidate:
         LOCK.write_text(candidate)
@@ -300,6 +307,9 @@ def runtime_environment():
         for placeholder, replacement in replacements.items():
             value = value.replace(placeholder, replacement)
         result[key] = value
+    result['SERVER_LANGUAGE'] = LANGUAGE
+    if LANGUAGE != 'java' and CONFIG.get('mongoReplicaSet'):
+        result['MONGODB_REPLICA_SET'] = CONFIG['databases']['replicaSet']
     return result
 
 

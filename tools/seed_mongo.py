@@ -45,6 +45,8 @@ def seed_bundle(backend):
     source = backend / 'server/docker/conf/mongodb'
     allowlist = seed_policy(backend)
     files = {name: source / name for name in IMPORT_FILES}
+    if (source / 'server-i18n.json').is_file():
+        files['server-i18n.json'] = source / 'server-i18n.json'
     for directory in DATABASES.values():
         for path in sorted((source / directory).glob('*.json')):
             if not re.fullmatch(r'[A-Za-z0-9_]+\.json', path.name):

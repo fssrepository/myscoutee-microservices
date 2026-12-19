@@ -68,7 +68,32 @@ def validate(config):
     return config
 
 
+def server_language(config, selected):
+    language = config['environment']['SERVER_LANGUAGE'] if selected is None else selected
+    if language not in ('java', 'go', 'rust'):
+        raise ValueError('SERVER_LANGUAGE must be java, go or rust')
+    return language
+
+
+def assembly_tag(config, language, key='buildTag'):
+    # Auxiliary images retain their original identities across server builds.
+    tag = config['images'][key]
+    default = config['environment']['SERVER_LANGUAGE']
+    # The CI candidate supplies the bare release version for shared images.
+    if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', tag):
+        if tuple(map(int, tag.split('.'))) >= (1, 6, 0):
+            return tag + '-' + language
+    if language == default:
+        return tag
+    if not tag.endswith('-' + default):
+        raise ValueError('Expected a versioned server language suffix in images.' + key)
+    return tag.removesuffix(default) + language
+
+
 CONFIG = validate(json.loads((SHELL / 'deploy/runtime.json').read_text()))
+LANGUAGE = server_language(CONFIG, os.getenv('SERVER_LANGUAGE'))
+ASSEMBLY_TAG = assembly_tag(CONFIG, LANGUAGE)
+IMAGE_LOCK = SHELL / 'deploy' / ('images.lock.json' if LANGUAGE == 'java' else f'images.{LANGUAGE}.lock.json')
 LAB = CONFIG['lab']
 STATE = Path(os.environ.get('XDG_STATE_HOME', str(BACKEND / '.local/state'))) / LAB['stateDirectory']
 
@@ -76,7 +101,8 @@ STATE = Path(os.environ.get('XDG_STATE_HOME', str(BACKEND / '.local/state'))) / 
 if __name__ == '__main__':
     if len(sys.argv) != 2:
         raise SystemExit('Usage: runtime_config.py state|support-root|frontend-root|<dotted runtime key>')
-    roots = {'state': STATE, 'support-root': SUPPORT}
+    roots = {'state': STATE, 'support-root': SUPPORT, 'server-language': LANGUAGE,
+             'assembly-tag': ASSEMBLY_TAG, 'image-lock': IMAGE_LOCK}
     if sys.argv[1] == 'frontend-root':
         roots['frontend-root'] = frontend_root()
     value = str(roots[sys.argv[1]]) if sys.argv[1] in roots else CONFIG

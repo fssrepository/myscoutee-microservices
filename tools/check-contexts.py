@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check real assembly Spring contexts serially, without rebuilding images.
+"""Check assembly startup serially, without rebuilding images.
 
 Reuses the Helm-rendered environment and existing lab support services through
 one temporary SSH tunnel. Requires backend replicas at zero. Starts each built
-JAR in its existing production runtime base, records its context refresh,
+JAR in its production base or each native service in its own image,
 retains started owners for later startup dependencies, then removes its own containers/tunnel. This is wiring evidence, not a
 readiness or distributed-flow test. Native startup/index initializers run
 against the lab databases; no fixtures are reset or imported.
@@ -105,8 +105,16 @@ def main():
             raise RuntimeError('Context tunnel could not start.')
         for name, assembly in w.SERVICES.items():
             jar = w.BUILD / f'{name}/libs/myscoutee-{name}.jar'
-            if not jar.is_file():
+            if w.LANGUAGE == 'java' and not jar.is_file():
                 raise RuntimeError('Build the assembly JAR first: ' + name)
+            if w.LANGUAGE == 'java':
+                launch = ['--mount', f'type=bind,source={jar},target=/app/application.jar,readonly',
+                          w.IMAGES['prefix'] + assembly['runtimeStage'] + ':' + w.ASSEMBLY_TAG,
+                          'java', '-Xmx' + str(assembly['heapMiB']) + 'm', '-jar', '/app/application.jar']
+                startup = 'Started CoreApplication in '
+            else:
+                launch = [w.IMAGES['prefix'] + name + ':' + w.ASSEMBLY_TAG]
+                startup = 'Application listening on '
             env = dict(environments[name])
             for key, value in list(env.items()):
                 if key.endswith('_HOST'):
@@ -144,15 +152,13 @@ def main():
                         '--security-opt', 'no-new-privileges', '--env-file', env_file.name,
                         '--tmpfs', '/tmp:rw,size=128m',
                         '--tmpfs', '/var/lib/myscoutee:rw,uid=10001,gid=10001,size=16m',
-                        '--mount', f'type=bind,source={jar},target=/app/application.jar,readonly',
-                        w.IMAGES['prefix'] + assembly['runtimeStage'] + ':' + w.IMAGES['buildTag'],
-                        'java', '-Xmx' + str(assembly['heapMiB']) + 'm', '-jar', '/app/application.jar'])
+                        *launch])
                     while time.monotonic() - started < 90:
                         logs = w.execute(['docker', 'logs', container], check=False)
                         output = logs.stdout + logs.stderr
                         log_path.write_text(output)
                         log_path.chmod(0o600)
-                        if re.search(r'Started CoreApplication in ', output):
+                        if startup in output:
                             status = 'context-refreshed'
                             break
                         state = w.execute(['docker', 'inspect', '--format', '{{.State.Running}}', container])
