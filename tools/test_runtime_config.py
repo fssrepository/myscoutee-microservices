@@ -14,7 +14,7 @@ class RuntimeConfigTest(unittest.TestCase):
     def test_build_language_selects_only_server_images(self):
         default = runtime.CONFIG['environment']['SERVER_LANGUAGE']
         self.assertEqual(runtime.server_language(runtime.CONFIG, None), default)
-        for language in ('java', 'go', 'rust'):
+        for language in runtime.server_languages(runtime.CONFIG):
             with self.subTest(language=language), patch.object(workloads, 'LANGUAGE', language):
                 version = runtime.assembly_tag(runtime.CONFIG, language, 'immutableVersion')
                 self.assertTrue(version.endswith('-' + language))
@@ -26,12 +26,23 @@ class RuntimeConfigTest(unittest.TestCase):
                                   workloads.image_reference(name, 'a' * 64))
         config = copy.deepcopy(runtime.CONFIG)
         config['images'].update(buildTag='1.6.1', immutableVersion='1.6.1')
-        for language in ('java', 'go', 'rust'):
+        for language in runtime.server_languages(runtime.CONFIG):
             self.assertEqual(runtime.assembly_tag(config, language), '1.6.1-' + language)
             self.assertEqual(runtime.assembly_tag(config, language, 'immutableVersion'), '1.6.1-' + language)
         for bad in ('', 'rust-java', 'Go', '../go'):
             with self.assertRaises(ValueError):
                 runtime.server_language(runtime.CONFIG, bad)
+
+    def test_extended_languages_require_explicit_product_support(self):
+        default = dict(runtime.CONFIG)
+        default.pop('serverLanguages', None)
+        for language in ('python', 'nodejs', 'dotnet', 'php'):
+            with self.assertRaises(ValueError):
+                runtime.server_language(default, language)
+            product = dict(default, serverLanguages=['java', language])
+            self.assertEqual(language, runtime.server_language(product, language))
+        with self.assertRaises(ValueError):
+            runtime.server_languages(dict(default, serverLanguages=['../php']))
 
     # Image inventories are build outputs. Their validation is covered by the
     # seed-volume/lock tests; composition tests must not require a prior build.

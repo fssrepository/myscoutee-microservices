@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 
 from runtime_config import BACKEND, BUILD, CONFIG, LANGUAGE, SHELL, SUPPORT
 
@@ -81,6 +82,35 @@ def build_rust(names):
         shutil.copyfile(OUT / target / 'release' / name, OUT / name / 'libs/server')
 
 
+def build_runtime(assemblies, project):
+    """Export the language-specific application once for all selected service images."""
+    source = BACKEND / 'server'
+    build_recipe = RECIPE.parent.parent / 'e2e/Dockerfile'
+    if not build_recipe.is_file() or not APP.is_dir():
+        raise FileNotFoundError(f'Missing {LANGUAGE} template runtime')
+    OUT.mkdir(parents=True, exist_ok=True)
+    context = OUT / 'application/libs'
+    context.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=OUT) as directory:
+        subprocess.run(['docker', 'buildx', 'build', '--target', 'artifact',
+                        '--build-context', f'server-base={BASE / "server" / LANGUAGE}',
+                        '--file', build_recipe, '--output', 'type=local,dest=' + directory,
+                        '.'], cwd=source, check=True)
+        if not (Path(directory) / 'server/app' / LANGUAGE).is_dir():
+            raise ValueError(f'Incomplete {LANGUAGE} application')
+        if context.exists():
+            shutil.rmtree(context)
+        Path(directory).rename(context)
+    files = {'recipe': str(RECIPE), 'buildRecipe': str(build_recipe)}
+    # Include the dependency locks, resolved modules and shared resources in
+    # the assembly identity. The caller hashes each common file only once.
+    files.update({p.relative_to(context).as_posix(): str(p)
+                  for p in (context / 'server').rglob('*') if p.is_file()})
+    return {name: {'service': name, 'properties': {
+                'language': LANGUAGE, 'project': project, 'domains': service['domains']},
+            'files': files, 'context': str(context)} for name, service in assemblies.items()}
+
+
 def compile_services(assemblies):
     project = json.loads((SHELL / 'assemblies.json').read_text())['projectName']
     if not (BASE / 'server' / LANGUAGE).is_dir():
@@ -88,14 +118,18 @@ def compile_services(assemblies):
     for name in assemblies:
         if not re.fullmatch('[a-z][a-z0-9-]*', name):
             raise ValueError(f'Unsafe service name: {name}')
+        if LANGUAGE not in ('go', 'rust'):
+            continue
         entry = SHELL / LANGUAGE / (Path(name) / 'main.go' if LANGUAGE == 'go' else name + '.rs')
         if not entry.is_file():
             raise FileNotFoundError(f'Missing {LANGUAGE} assembly: {entry}')
         (OUT / name / 'libs').mkdir(parents=True, exist_ok=True)
     if LANGUAGE == 'go':
         build_go(assemblies)
-    else:
+    elif LANGUAGE == 'rust':
         build_rust(assemblies)
+    else:
+        return build_runtime(assemblies, project)
     manifests = {}
     for name, service in assemblies.items():
         binary = OUT / name / 'libs/server'

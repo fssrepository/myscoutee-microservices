@@ -68,10 +68,20 @@ def validate(config):
     return config
 
 
+def server_languages(config):
+    defaults = ('java', 'go', 'rust')
+    supported = defaults + ('python', 'nodejs', 'dotnet', 'php')
+    languages = config.get('serverLanguages', defaults)
+    if not isinstance(languages, (list, tuple)) or not languages or any(x not in supported for x in languages):
+        raise ValueError('Invalid serverLanguages in runtime.json')
+    return tuple(languages)
+
+
 def server_language(config, selected):
     language = config['environment']['SERVER_LANGUAGE'] if selected is None else selected
-    if language not in ('java', 'go', 'rust'):
-        raise ValueError('SERVER_LANGUAGE must be java, go or rust')
+    languages = server_languages(config)
+    if language not in languages:
+        raise ValueError('SERVER_LANGUAGE must be one of ' + ', '.join(languages))
     return language
 
 

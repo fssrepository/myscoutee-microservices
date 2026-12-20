@@ -46,7 +46,9 @@ python3 ../myscoutee-microservices/tools/check-session.py --help
 ### Rebuild a deployment
 
 Initialize the product's Git submodules and install its locked dependencies.
-Select `java`, `go` or `rust` by exporting `SERVER_LANGUAGE` in the shell.
+Export `SERVER_LANGUAGE` in the shell. Both products support `java`, `go`
+and `rust`. The template also accepts `python`, `nodejs`, `dotnet` and `php`.
+The consuming project's `deploy/runtime.json` declares extra languages.
 Keep it set through the build, image lock and rollout. Each image contains
 one implementation. The gateway routes the same public paths to the same
 service groups, with application traffic on 8080 and management on 8081.
@@ -60,6 +62,10 @@ product entry point in `config/microservices/go/<service>/main.go` or
 repository. It stages the build in `server/build/microservices`, using
 the application dependency locks. The image cache compares executable
 bytes, service settings, image recipe and runtime image ID.
+
+For the four additional template runtimes, BuildKit stages the selected
+application, Base and dependencies once per build. Each service image uses
+the same files and sets its own `MYSCOUTEE_ASSEMBLY` at build time.
 
 Stop any Compose profile
 and its frontend watcher before building. Run the following from one product
@@ -78,8 +84,8 @@ python3 "$tools/workloads.py" lock-images
 ```
 
 Check in the product-specific lock under `config/microservices/deploy`.
-Java uses `images.lock.json`, Go uses `images.go.lock.json` and Rust uses
-`images.rust.lock.json`. Run `python3 "$tools/runtime_config.py" image-lock`
+Java uses `images.lock.json`. Other languages use `images.<language>.lock.json`.
+Run `python3 "$tools/runtime_config.py" image-lock`
 to check which file the current shell selects.
 For a new local guest, run `python3 "$tools/vm.py" start` and
 `python3 "$tools/vm.py" verify` after preparing the infrastructure assets.

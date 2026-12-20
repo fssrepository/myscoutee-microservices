@@ -125,7 +125,11 @@ def main():
                            '--label', 'com.myscoutee.language=' + LANGUAGE,
                            '--label', 'org.opencontainers.image.revision=' + revision,
                            '--label', 'com.myscoutee.backend-dirty=' + str(dirty).lower()]
-                context = native_assemblies.OUT / name / 'libs'
+                if 'context' in manifests[name]:
+                    options.extend(['--build-arg', 'MYSCOUTEE_ASSEMBLY=' + name])
+                    context = Path(manifests[name]['context'])
+                else:
+                    context = native_assemblies.OUT / name / 'libs'
             else:
                 options = ['--file', BUILD / 'deployment' / (name + '.Dockerfile'),
                            '--build-arg', 'BACKEND_REVISION=' + revision,

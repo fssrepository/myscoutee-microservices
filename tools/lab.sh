@@ -203,10 +203,10 @@ clean_images() {
     if ! { [[ "${expected}" =~ ^sha256:[a-f0-9]{64}$ ]] && python3 - "${image_ref}" "${support_root}" <<'IDENTITY'
 import re, sys
 sys.path.insert(0, sys.argv[2] + '/tools')
-from runtime_config import CONFIG, assembly_tag
+from runtime_config import CONFIG, assembly_tag, server_languages
 images = CONFIG['images']
 def tags(key):
-    values = {images[key], *(assembly_tag(CONFIG, lang, key) for lang in ('java', 'go', 'rust'))}
+    values = {images[key], *(assembly_tag(CONFIG, lang, key) for lang in server_languages(CONFIG))}
     return '(?:' + '|'.join(map(re.escape, sorted(values))) + ')'
 pattern = re.escape(images['prefix']) + r'[a-z0-9-]+:(?:' + tags('buildTag') + '|' + tags('immutableVersion') + r'-[a-f0-9]{12}|inputs-[a-f0-9]{64})'
 if sys.argv[1] != images['frontendBase'] and not re.fullmatch(pattern, sys.argv[1]):
