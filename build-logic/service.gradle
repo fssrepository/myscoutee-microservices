@@ -61,13 +61,12 @@ if (domains.contains('chat')) sharedPaths += 'common/config/ChatWebSocketConfig.
 sharedPaths += rootProject.assemblyConfiguration.sharedJavaIncludes
 sourceSets.main.java {
     // Transport sources are nested inside canonicalJava. Match their package root first.
-    srcDirs = rootProject.optionalMainJava + [canonicalJava, generatedJava]
+    srcDirs = rootProject.optionalMainJava + [rootProject.file('java/src/main/java'), canonicalJava, generatedJava]
     exclude "${packageRoot}domain/*/transport/src/**"
     exclude "${packageRoot}common/microservices/**"
     domains.each { domain -> include "${packageRoot}domain/${domain}/**" }
     sharedPaths.each { path -> include "${packageRoot}${path}" }
     include "${packageRoot}microservices/**"
-    if (!domains.contains('chat') || domains.contains('accounts')) exclude "${packageRoot}microservices/bootstrap/ChatWebSocketTransportConfiguration.java"
     exclude "${packageRoot}domain/*/api/**"
     exclude { element -> element.path ==~ 'com/raxim/myscoutee/domain/[^/]+/dto/.*' && !element.path.endsWith('/CaseAppointmentDtos.java') }
     if (!domains.contains('accounts')) exclude "${packageRoot}common/util/ClosableCallback.java"
@@ -75,6 +74,9 @@ sourceSets.main.java {
 sourceSets.main.resources.srcDir(generatedResources)
 dependencies {
     implementation project(':contracts')
+    if (domains.contains('chat') && !domains.contains('accounts')) {
+        implementation 'com.raxim.myscoutee.base:chat-websocket-transport'
+    }
     implementation 'com.raxim.myscoutee.base:common-core'
     implementation 'com.raxim.myscoutee.base:common-security'
     if (domains.contains('accounts')) implementation 'com.raxim.myscoutee.base:common-session-web'
@@ -114,6 +116,7 @@ tasks.register('writeAssemblyInputs') {
             !it.toPath().startsWith(layout.buildDirectory.get().asFile.toPath())
         }.each(addSource)
         project(':contracts').sourceSets.main.allSource.files.each(addSource)
+        addSource(serviceDependencies)
         ['build.gradle', 'settings.gradle', 'build-logic/service.gradle',
          'gradlew', 'tools/assembly_images.py', 'tools/render-deployment.py',
          'deploy/images/service.Dockerfile.template'].each { addSource(rootProject.file(it)) }
@@ -146,6 +149,7 @@ tasks.register('writeAssemblyInputs') {
 }
 
 tasks.register('generateAssembly') {
+    inputs.file serviceDependencies
     inputs.file bindingsFile
     inputs.files transportSources
     inputs.property 'transportConfigurations', transportConfigurations
@@ -162,7 +166,7 @@ tasks.register('generateAssembly') {
         javaDir.mkdirs()
         new File(javaDir, 'AssemblyConfiguration.java').text = """package com.raxim.myscoutee.microservices.bootstrap;
 
-// Generated from assemblies.json; business source remains in the backend.
+// Generated from the selected domains, Java dependencies and transport bindings.
 @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
 ${explicitImports ? '@org.springframework.context.annotation.Import({' + explicitImports.collect { it + '.class' }.join(', ') + '})' : ''}
 @org.springframework.context.annotation.ComponentScan(basePackages = {${quoted(packages)}})

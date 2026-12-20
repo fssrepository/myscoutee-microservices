@@ -75,9 +75,7 @@ def audit_jar(name, assembly, transport_usage):
         socket_transport = 'com/raxim/myscoutee/microservices/bootstrap/ChatWebSocketTransportConfiguration'
         needs_socket_transport = owns_chat and 'accounts' not in assembly['domains']
         assert (socket_transport.encode() in configuration_bytes) == needs_socket_transport, f'{name}: incorrect socket authorization binding'
-        assert (f'BOOT-INF/classes/{socket_transport}.class' in jar.namelist()) == needs_socket_transport, f'{name}: incorrect socket transport ownership'
         assert (websocket_config.encode() in configuration_bytes) == owns_chat, f'{name}: incorrect chat WebSocket configuration import'
-        assert (f'BOOT-INF/classes/{websocket_config}.class' in jar.namelist()) == owns_chat, f'{name}: incorrect chat WebSocket configuration ownership'
         for shared_import in json.loads((SHELL / 'assemblies.json').read_text())['sharedConfigurationImports']:
             assert shared_import.replace('.', '/').encode() in configuration_bytes, f'{name}: missing configured shared import {shared_import}'
         for binding in json.loads((SHELL / 'transport/bindings.json').read_text())['bindings']:
@@ -115,6 +113,8 @@ def audit_jar(name, assembly, transport_usage):
                     assert area in ('api', 'dto') or domain in assembly['domains'], f'{name}: foreign implementation {entry} in {nested_name}'
                     if area not in ('api', 'dto', 'transport'):
                         owned_count += 1
+        assert (f'{socket_transport}.class' in classes) == needs_socket_transport, f'{name}: incorrect socket transport ownership'
+        assert (f'{websocket_config}.class' in classes) == owns_chat, f'{name}: incorrect chat WebSocket configuration ownership'
         assert owned_count > 0, name
         assert any(lib.startswith('micrometer-registry-prometheus-') for lib in libraries), name
     return {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),

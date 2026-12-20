@@ -17,9 +17,10 @@ ext.optionalUnits = domainSourceRoot.listFiles().findAll { it.directory }.collec
     new File(backendJava, "com/raxim/myscoutee/common/microservices/${it}")
 }
 ext.optionalMainJava = optionalUnits.collect { new File(it, 'src/main/java') }
-ext.optionalTestJava = optionalUnits.collect { new File(it, 'src/test/java') }
 ext.assemblyConfiguration = new JsonSlurper().parse(new File(configRoot, 'assemblies.json'))
 ext.assemblies = assemblyConfiguration.services
+ext.optionalTestJava = optionalUnits.collect { new File(it, 'src/test/java') } +
+    assemblies.keySet().collect { new File(configRoot, "java/${it}/src/test/java") }
 ext.baseDomains = new JsonSlurper().parse(new File(backendRoot, 'server/app/java/gradle/base-domains.json'))
 ext.packageRoot = 'com/raxim/myscoutee/'
 ext.transportUsage = new JsonSlurper().parseText(providers.exec {
@@ -44,11 +45,18 @@ subprojects {
         implementation 'com.raxim.myscoutee.base:transport-read'
         implementation 'com.raxim.myscoutee.base:access-transport'
         implementation 'com.raxim.myscoutee.base:accounts-transport'
+        implementation 'com.raxim.myscoutee.base:administration-transport'
         implementation 'com.raxim.myscoutee.base:chat-transport'
         implementation 'com.raxim.myscoutee.base:email-transport'
+        implementation 'com.raxim.myscoutee.base:help-transport'
+        implementation 'com.raxim.myscoutee.base:integrations-transport'
+        implementation 'com.raxim.myscoutee.base:media-transport'
         implementation 'com.raxim.myscoutee.base:notifications-transport'
         implementation 'com.raxim.myscoutee.base:platform-transport'
         implementation 'com.raxim.myscoutee.base:service-bootstrap'
+        (rootProject.assemblyConfiguration.sharedBaseModules ?: []).each { module ->
+            implementation "com.raxim.myscoutee.base:${module}"
+        }
         compileOnly libs.lombok
         annotationProcessor libs.lombok
         testCompileOnly libs.lombok
@@ -99,7 +107,9 @@ project(':bootstrap-tests') { apply from: rootProject.file('build-logic/transpor
 
 assemblies.each { serviceName, assembly ->
     project(":${serviceName}") {
-        ext.assembly = assembly
+        ext.serviceDependencies = new File(rootProject.configRoot, "java/${serviceName}/dependencies.json")
+        def dependencies = new JsonSlurper().parse(serviceDependencies)
+        ext.assembly = assembly + [starters: dependencies.starters, libraries: dependencies.libraries]
         apply from: rootProject.file('build-logic/service.gradle')
     }
 }

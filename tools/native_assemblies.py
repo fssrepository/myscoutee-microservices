@@ -71,7 +71,7 @@ def build_rust(names):
         package = OUT / name
         package.mkdir(exist_ok=True)
         link(package / 'main.rs', SUPPORT / 'rust/src/main.rs')
-        link(package / 'assembly.rs', SHELL / 'rust' / (name + '.rs'))
+        link(package / 'assembly.rs', SHELL / 'rust' / name / 'assembly.rs')
         link(package / 'metrics.rs', SUPPORT / 'rust/src/metrics.rs')
         manifest += f'\n[[bin]]\nname = "{name}"\npath = "{name}/main.rs"\n'
     generate(OUT / 'Cargo.toml', manifest)
@@ -82,16 +82,44 @@ def build_rust(names):
         shutil.copyfile(OUT / target / 'release' / name, OUT / name / 'libs/server')
 
 
+def stage_runtime(source):
+    """Assemble a KVM host without importing the monolith's entry point."""
+    app = source / 'app' / LANGUAGE
+    owners = SHELL / LANGUAGE
+    shutil.copytree(APP / 'domain', app / 'domain', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    shutil.copytree(APP.parent / 'resources', source / 'app/resources')
+    host = {'nodejs': 'main.mjs', 'python': 'main.py', 'php': 'main.php', 'dotnet': 'Program.cs'}[LANGUAGE]
+    if LANGUAGE == 'dotnet':
+        for item in ('MyScoutee.Template.csproj', 'packages.lock.json'):
+            shutil.copyfile(APP / item, app / item)
+        shutil.copyfile(owners / host, app / host)
+    else:
+        shutil.copyfile(SUPPORT / LANGUAGE / host, app / host)
+    # All service images share one dependency restore and one application build.
+    for name in json.loads((SHELL / 'assemblies.json').read_text())['services']:
+        if not re.fullmatch('[a-z][a-z0-9-]*', name):
+            raise ValueError(f'Unsafe service name: {name}')
+        entry = name.title() + '.cs' if LANGUAGE == 'dotnet' else 'assembly' + Path(host).suffix
+        destination = app / 'domain' / name / entry
+        destination.parent.mkdir(exist_ok=True)
+        shutil.copyfile(owners / name / entry, destination)
+
+    # Keep umask 077 for private build state. Files inside the application
+    # must also be readable by the unprivileged user in the final image.
+    for path in (source / 'app').rglob('*'):
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
 def build_runtime(assemblies, project):
     """Export the language-specific application once for all selected service images."""
-    source = BACKEND / 'server'
     build_recipe = RECIPE.parent.parent / 'e2e/Dockerfile'
     if not build_recipe.is_file() or not APP.is_dir():
         raise FileNotFoundError(f'Missing {LANGUAGE} template runtime')
     OUT.mkdir(parents=True, exist_ok=True)
     context = OUT / 'application/libs'
     context.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=OUT) as directory:
+    with tempfile.TemporaryDirectory(dir=OUT) as directory, tempfile.TemporaryDirectory(dir=OUT) as source:
+        stage_runtime(Path(source))
         subprocess.run(['docker', 'buildx', 'build', '--target', 'artifact',
                         '--build-context', f'server-base={BASE / "server" / LANGUAGE}',
                         '--file', build_recipe, '--output', 'type=local,dest=' + directory,
@@ -104,10 +132,14 @@ def build_runtime(assemblies, project):
     files = {'recipe': str(RECIPE), 'buildRecipe': str(build_recipe)}
     # Include the dependency locks, resolved modules and shared resources in
     # the assembly identity. The caller hashes each common file only once.
-    files.update({p.relative_to(context).as_posix(): str(p)
-                  for p in (context / 'server').rglob('*') if p.is_file()})
+    modes = {}
+    for path in (context / 'server').rglob('*'):
+        relative = path.relative_to(context).as_posix()
+        modes[relative] = path.stat().st_mode & 0o777
+        if path.is_file():
+            files[relative] = str(path)
     return {name: {'service': name, 'properties': {
-                'language': LANGUAGE, 'project': project, 'domains': service['domains']},
+                'language': LANGUAGE, 'project': project, 'domains': service['domains'], 'modes': modes},
             'files': files, 'context': str(context)} for name, service in assemblies.items()}
 
 
@@ -120,7 +152,7 @@ def compile_services(assemblies):
             raise ValueError(f'Unsafe service name: {name}')
         if LANGUAGE not in ('go', 'rust'):
             continue
-        entry = SHELL / LANGUAGE / (Path(name) / 'main.go' if LANGUAGE == 'go' else name + '.rs')
+        entry = SHELL / LANGUAGE / name / ('main.go' if LANGUAGE == 'go' else 'assembly.rs')
         if not entry.is_file():
             raise FileNotFoundError(f'Missing {LANGUAGE} assembly: {entry}')
         (OUT / name / 'libs').mkdir(parents=True, exist_ok=True)

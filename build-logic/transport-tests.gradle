@@ -3,40 +3,43 @@ apply plugin: 'jacoco'
 sourceSets.main.java {
     // Gradle resolves changed files against the first matching source root.
     srcDirs rootProject.optionalMainJava
+    srcDir rootProject.file('java/src/main/java')
     srcDir rootProject.backendJava
     exclude 'com/raxim/myscoutee/domain/*/transport/src/**'
     exclude 'com/raxim/myscoutee/common/microservices/**'
     include '**/ServiceSecurityConfiguration.java'
-    include '**/ChatWebSocketTransportConfiguration.java'
     include '**/PolicyAuthorizationConfiguration.java'
     include 'com/raxim/myscoutee/common/security/policy/**'
     include '**/transport/**'
 }
 sourceSets.test.java {
-    srcDirs = rootProject.optionalTestJava + [rootProject.backendJava]
+    srcDirs = rootProject.optionalTestJava + [rootProject.file('java/src/test/java'), rootProject.backendJava]
     exclude 'com/raxim/myscoutee/domain/*/transport/src/**'
     exclude 'com/raxim/myscoutee/common/microservices/**'
     new groovy.json.JsonSlurper().parse(new File(rootProject.configRoot, 'tests.json')).testJavaIncludes.each { include it }
 }
 
+// The order of nested source roots controls how Gradle maps changed files to class names.
+// Source content alone cannot invalidate output compiled with the opposite order.
+[sourceSets.main, sourceSets.test].each { sources ->
+    tasks.named(sources.compileJavaTaskName) {
+        inputs.property 'transportSourceRoots', sources.java.srcDirs.collect {
+            rootProject.backendRoot.toPath().relativize(it.toPath()).toString()
+        }
+    }
+}
+
 dependencies {
     implementation project(':contracts')
-    testImplementation 'com.raxim.myscoutee.base:access'
-    testImplementation 'com.raxim.myscoutee.base:accounts'
-    testImplementation 'com.raxim.myscoutee.base:administration'
-    testImplementation 'com.raxim.myscoutee.base:chat'
+    implementation 'com.raxim.myscoutee.base:chat-websocket-transport'
+    rootProject.baseDomains.values().each { module ->
+        testImplementation "com.raxim.myscoutee.base:${module}"
+    }
     testImplementation 'com.raxim.myscoutee.base:common-core'
     testImplementation 'com.raxim.myscoutee.base:common-mongo'
     testImplementation 'com.raxim.myscoutee.base:common-redis'
     implementation 'com.raxim.myscoutee.base:common-security'
     testImplementation 'com.raxim.myscoutee.base:common-session-web'
-    testImplementation 'com.raxim.myscoutee.base:email'
-    testImplementation 'com.raxim.myscoutee.base:help'
-    testImplementation 'com.raxim.myscoutee.base:integrations'
-    testImplementation 'com.raxim.myscoutee.base:localization'
-    testImplementation 'com.raxim.myscoutee.base:media'
-    testImplementation 'com.raxim.myscoutee.base:notifications'
-    testImplementation 'com.raxim.myscoutee.base:platform-business'
     testImplementation 'com.raxim.myscoutee.base:localization-transport'
     implementation 'org.springframework:spring-tx'
     implementation 'org.mongodb:bson'

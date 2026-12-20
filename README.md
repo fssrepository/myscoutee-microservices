@@ -53,19 +53,26 @@ Keep it set through the build, image lock and rollout. Each image contains
 one implementation. The gateway routes the same public paths to the same
 service groups, with application traffic on 8080 and management on 8081.
 
-Java uses the Gradle wrapper and sources in `server/app/java`. Go and Rust
+Java uses the Gradle wrapper and sources in `server/app/java`. Each
+`config/microservices/java/<service>/dependencies.json` declares the
+Spring starters and libraries for that service. Gradle combines these with
+the domains in `assemblies.json` and the transport bindings to compile the
+shared `CoreApplication` into each service JAR. Go and Rust
 use their host toolchains and the product's matching `server/app` and
 `myscoutee-base` sources. Place Base alongside the product or set
 `MYSCOUTEE_BASE_SOURCE` to its checkout root. The native build links each
 product entry point in `config/microservices/go/<service>/main.go` or
-`config/microservices/rust/<service>.rs` with the shared host in this
+`config/microservices/rust/<service>/assembly.rs` with the shared host in this
 repository. It stages the build in `server/build/microservices`, using
 the application dependency locks. The image cache compares executable
 bytes, service settings, image recipe and runtime image ID.
 
-For the four additional template runtimes, BuildKit stages the selected
-application, Base and dependencies once per build. Each service image uses
-the same files and sets its own `MYSCOUTEE_ASSEMBLY` at build time.
+The four additional template runtimes register their service routes and jobs
+in `config/microservices/<language>/<service>/`. The KVM builder combines
+these registrations with the product domains, resources and Base. BuildKit
+restores dependencies once per language and each service image sets its own
+`MYSCOUTEE_ASSEMBLY`. The monolith builds from its own entry point in
+`server/app` and needs no KVM files.
 
 Stop any Compose profile
 and its frontend watcher before building. Run the following from one product

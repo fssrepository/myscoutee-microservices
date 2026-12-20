@@ -80,9 +80,27 @@ class MongoSeedVolumeTest(unittest.TestCase):
                     'MONGO_APP_DATABASE': real, 'MONGO_SEED_DIRECTORY': 'myscoutee_db',
                     'MONGO_IMPORT_ALL_SEED_DATABASES': 'true',
                     'MONGO_IMPORT_ALLOWED_COLLECTIONS_BY_DB': real + ':catalog;' + demo + ':*'}
+                command = ['bash', str(importer)]
                 if configured:
                     environment['MONGO_DEMO_DATABASE'] = demo
-                result = subprocess.run(['bash', str(importer)], env=environment, capture_output=True, text=True)
+                    environment['IMPORTER'] = str(importer)
+                    # The official image sources the hook, requests shutdown, removes
+                    # the PID file and immediately execs the final command.
+                    final = commands / 'mongod'
+                    final.write_text('#!/bin/bash\n[[ -f released && $# == 2 && $1 == --replSet && $2 == rs0 ]]\n')
+                    final.chmod(0o755)
+                    command = ['bash', '-ec', '''
+                        pidfile=temp.pid
+                        mkfifo stop
+                        (read -r <stop; sleep 0.2; touch released) &
+                        echo $! >"$pidfile"
+                        source "$IMPORTER"
+                        echo shutdown >stop
+                        rm "$pidfile"
+                        exec "$@"
+                    ''', 'docker-entrypoint.sh', 'mongod', '--replSet', 'rs0']
+                result = subprocess.run(command, cwd=root, env=environment,
+                                        capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(log.read_text().splitlines(), [
                     demo + ' ' + str(root / 'demo_db/users.json'),
