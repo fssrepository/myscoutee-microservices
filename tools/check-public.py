@@ -7,6 +7,7 @@ from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import workloads as w
 
 
@@ -42,6 +43,31 @@ def main():
     # A 200 with an empty catalog is not a working landing page. Check the
     # canonical production rows and the image bytes served by this frontend.
     if config['landingCatalog']:
+        status, _, robots = get('/robots.txt')
+        code, _, sitemap = get('/sitemap.xml')
+        urls = [node.text for node in ET.fromstring(sitemap).findall('{*}url/{*}loc')] if code == 200 else []
+        paths = {urllib.parse.urlsplit(url).path: url for url in urls}
+        valid = (status == code == 200 and b'/sitemap.xml' in robots and len(paths) == len(urls)
+                 and all('?' not in url and '#' not in url for url in urls))
+        results.append({'path': '/sitemap.xml', 'passed': valid, 'pages': len(paths)})
+        print(('PASS' if valid else 'FAIL') + ': robots and sitemap', flush=True)
+        for mode in ('dating', 'work', 'community'):
+            landing = '/en/' + mode
+            article = next((path for path in paths if path.startswith(landing + '/articles/')), None)
+            for path in (landing, article):
+                status, _, body = get(path) if path else (0, {}, b'')
+                valid = (status == 200 and path in paths and b'<h1>' in body and b'<!--#' not in body
+                         and b'rel="canonical"' in body and paths[path].encode() in body)
+                results.append({'path': path, 'passed': valid})
+                print(('PASS' if valid else 'FAIL') + ': public page ' + str(path or landing + '/articles/'), flush=True)
+        status, headers, _ = get('/en/dating?token=test')
+        valid = status == 200 and 'noindex' in headers.get('X-Robots-Tag', '')
+        results.append({'path': '/en/dating?token=test', 'passed': valid})
+        print(('PASS' if valid else 'FAIL') + ': token page excluded from indexing', flush=True)
+        path = '/en/dating/articles/does-not-exist-smoke-check'
+        valid = get(path)[0] == 404
+        results.append({'path': path, 'passed': valid})
+        print(('PASS' if valid else 'FAIL') + ': missing article', flush=True)
         source = Path(os.environ.get('MYSCOUTEE_BACKEND_SOURCE', w.BACKEND))
         catalog = json.loads((source / config['landingCatalog']).read_text())
         images = set()

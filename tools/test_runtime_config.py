@@ -11,6 +11,14 @@ import workloads
 
 
 class RuntimeConfigTest(unittest.TestCase):
+    def test_angular_root_in_submodule_and_embedded_products(self):
+        with tempfile.TemporaryDirectory() as path, patch.object(runtime, 'BACKEND', Path(path)), patch.dict(runtime.os.environ, {'MYSCOUTEE_FRONTEND_DIR': ''}):
+            self.assertEqual(runtime.frontend_root(), Path(path) / 'frontend/angular')
+            (Path(path) / '.gitmodules').write_text('[submodule "frontend"]\n path = web\n')
+            self.assertEqual(runtime.frontend_root(), Path(path) / 'web/angular')
+            runtime.os.environ['MYSCOUTEE_FRONTEND_DIR'] = path
+            self.assertEqual(runtime.frontend_root(), Path(path))
+
     def test_build_language_selects_only_server_images(self):
         default = runtime.CONFIG['environment']['SERVER_LANGUAGE']
         self.assertEqual(runtime.server_language(runtime.CONFIG, None), default)

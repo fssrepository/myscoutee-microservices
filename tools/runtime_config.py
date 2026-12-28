@@ -24,9 +24,12 @@ sys.path.append(str(BACKEND / 'tests/e2e/microservices'))
 def frontend_root():
     if os.environ.get('MYSCOUTEE_FRONTEND_DIR'):
         return Path(os.environ['MYSCOUTEE_FRONTEND_DIR']).resolve()
-    path = subprocess.check_output(['git', 'config', '--file', BACKEND / '.gitmodules',
-                                    '--get', 'submodule.frontend.path'], text=True).strip()
-    return BACKEND / path
+    path = 'frontend'
+    modules = BACKEND / '.gitmodules'
+    if modules.is_file():
+        path = subprocess.check_output(['git', 'config', '--file', modules,
+                                        '--get', 'submodule.frontend.path'], text=True).strip()
+    return BACKEND / path / 'angular'
 
 
 def validate(config):

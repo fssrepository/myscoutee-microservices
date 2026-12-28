@@ -68,9 +68,7 @@ build_frontend_image() {
   chmod 0600 "${state_root}/images.tsv"
   # Reuse the canonical optimized build, stamping and production Dockerfile.
   # This explicit release action is never called by VM/workload startup.
-  (cd "$(config frontend-root)" && \
-    node_modules/.bin/ng build --configuration production && \
-    FRONTEND_BUILD_OUTPUT_DIR=prod node scripts/stamp-prod-build.js)
+  (cd "$(config frontend-root)" && npm run build:prod)
   package_frontend_image
 }
 
